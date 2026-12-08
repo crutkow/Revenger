@@ -13,6 +13,11 @@
  *   are placed on nodes, and a door sits on a node of a straight inner wall: the middle of
  *   a 4 cell wall. Nodes on a wall are not walkable, except door nodes.
  *   See `grid.ts` for the conversions.
+ *
+ * Room items (issue #10) occupy 0 or more nodes (crew cannot walk there) and have one
+ * interaction node, on the item or next to it (also diagonally), which is never occupied, and
+ * the direction the crew member faces there. Both are defined per item type in `itemTable.ts`.
+ * Items may share an interaction node.
  */
 
 /** Edge length of one grid cell in pixels. */
@@ -173,6 +178,31 @@ export interface NavGraph {
   links: [number, number][];
 }
 
+/**
+ * Direction a crew member faces while interacting with an item (issue #10): towards the item,
+ * also diagonally. The art faces down at rotation 0, see `facingAngle` in `grid.ts`.
+ */
+export type Facing =
+  'up' | 'down' | 'left' | 'right' | 'up-left' | 'up-right' | 'down-left' | 'down-right';
+
+/** Where and how crew interacts with an item. A walkable node of the nav graph. */
+export interface InteractionLayout extends NavNode {
+  facing: Facing;
+}
+
+/** Node data of a room item (issue #10). Positions are pixels relative to the pivot. */
+export interface ItemLayout {
+  /** Key of `ITEM_TYPES`. */
+  type: string;
+  /** Nodes the item occupies. Not part of the nav graph. */
+  occupied: NavNode[];
+  /**
+   * The node where crew interacts with the item. Items may share a node (the pilot uses the
+   * seat and the monitor from one node).
+   */
+  interaction?: InteractionLayout;
+}
+
 export interface CrewLayout {
   /** Walk path in pixels relative to the pivot (node positions). */
   path: PxPoint[];
@@ -184,7 +214,9 @@ export interface SpaceshipLayout {
   sprites: SpritePlacement[];
   doors: DoorLayout[];
   crew: CrewLayout[];
-  /** Walkability graph of the node grid. */
+  /** Node data of the room (inner) items. */
+  items: ItemLayout[];
+  /** Walkability graph of the node grid, without the nodes occupied by items. */
   nav: NavGraph;
   /** Top-left corner of every hull cell in pixels relative to the pivot (debug overlay). */
   hullCells: PxPoint[];

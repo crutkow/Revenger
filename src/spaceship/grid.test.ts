@@ -8,6 +8,8 @@ import {
   edgeCenterPx,
   edgeKey,
   edgeNodes,
+  FACING_STEP,
+  facingAngle,
   findNodePath,
   nodeToPx,
   pxToNode,
@@ -150,6 +152,16 @@ describe('walk grid', () => {
     );
     expect(findNodePath(sealed, { x: 0, y: 0 }, { x: 1, y: 0 })).toBeUndefined();
     expect(findNodePath(sealed, { x: 0, y: 0 }, { x: 5, y: 5 })).toBeUndefined();
+  });
+
+  it('turns a facing into a step and a math angle (0 = +x, y points down)', () => {
+    expect(FACING_STEP['down-left']).toEqual({ x: -1, y: 1 });
+    expect(facingAngle('right')).toBe(0);
+    expect(facingAngle('down')).toBeCloseTo(Math.PI / 2);
+    expect(facingAngle('left')).toBeCloseTo(Math.PI);
+    expect(facingAngle('up')).toBeCloseTo(-Math.PI / 2);
+    expect(facingAngle('down-right')).toBeCloseTo(Math.PI / 4);
+    expect(facingAngle('up-left')).toBeCloseTo((-3 * Math.PI) / 4);
   });
 
   it('exports a nav graph with pixel positions relative to the pivot, one link per pair', () => {

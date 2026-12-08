@@ -1,4 +1,10 @@
-import { CELL_PX, type NavGraph, type NodePoint, type PxPoint } from './blueprintTypes';
+import {
+  CELL_PX,
+  type Facing,
+  type NavGraph,
+  type NodePoint,
+  type PxPoint,
+} from './blueprintTypes';
 
 /**
  * Pure helpers for the two grids of a blueprint (issue #9). No Phaser here.
@@ -32,6 +38,24 @@ export const nodeToPx = (node: NodePoint): PxPoint => ({
   x: node.x * CELL_PX,
   y: node.y * CELL_PX,
 });
+
+/** Step in nodes (y points down) towards each facing direction. */
+export const FACING_STEP: Readonly<Record<Facing, NodePoint>> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  'up-left': { x: -1, y: -1 },
+  'up-right': { x: 1, y: -1 },
+  'down-left': { x: -1, y: 1 },
+  'down-right': { x: 1, y: 1 },
+};
+
+/** Facing as a math angle in radians, like `WalkerState.heading` (0 = +x, y points down). */
+export const facingAngle = (facing: Facing): number => {
+  const step = FACING_STEP[facing];
+  return Math.atan2(step.y, step.x);
+};
 
 /** Pixel position of the middle of a wall edge. */
 export const edgeCenterPx = (edge: Edge): PxPoint =>

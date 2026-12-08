@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildFrameMap } from '@/atlas/atlasUtils';
 import type { AtlasDescriptor } from '@/atlas/atlasTypes';
 import type { FrameSizeLookup, SpaceshipBlueprint } from './blueprintTypes';
+import { FACING_STEP } from './grid';
 import { ITEM_TYPES } from './itemTable';
 import { buildSpaceshipLayout, junctionFrame, validateSpaceship } from './spaceshipBuilder';
 
@@ -84,6 +85,43 @@ describe('spaceship_01 blueprint', () => {
     const layout = buildSpaceshipLayout(blueprint, sizeOf);
     expect(layout.crew).toHaveLength(2);
     expect(layout.sprites.filter((s) => s.layer === 'crew')).toHaveLength(2);
+  });
+
+  it('gives every room item one interaction node on the walkable nodes', () => {
+    const layout = buildSpaceshipLayout(blueprint, sizeOf);
+    expect(layout.items).toHaveLength(7);
+    const walkable = new Set(layout.nav.nodes.map((n) => `${n.node.x},${n.node.y}`));
+    const occupied = new Set(
+      layout.items.flatMap((i) => i.occupied.map((n) => `${n.node.x},${n.node.y}`)),
+    );
+    for (const item of layout.items) {
+      const node = item.interaction?.node;
+      expect(node, item.type).toBeDefined();
+      expect(walkable.has(`${node?.x},${node?.y}`), item.type).toBe(true);
+    }
+    expect(occupied.size).toBe(17);
+    for (const key of occupied) expect(walkable.has(key), key).toBe(false);
+  });
+
+  it('lets the pilot use the seat and the monitor from one node', () => {
+    const { items } = buildSpaceshipLayout(blueprint, sizeOf);
+    const seat = items.find((i) => i.type === 'bridge-seat');
+    const monitor = items.find((i) => i.type === 'bridge-monitor');
+    expect(seat?.interaction).toBeDefined();
+    expect(seat?.interaction).toEqual(monitor?.interaction);
+  });
+
+  it('faces every interaction towards an occupied node (an item)', () => {
+    const { items } = buildSpaceshipLayout(blueprint, sizeOf);
+    const occupied = new Set(
+      items.flatMap((i) => i.occupied.map((n) => `${n.node.x},${n.node.y}`)),
+    );
+    for (const item of items) {
+      const spot = item.interaction;
+      const step = spot && FACING_STEP[spot.facing];
+      const target = spot && step && `${spot.node.x + step.x},${spot.node.y + step.y}`;
+      expect(target && occupied.has(target), item.type).toBe(true);
+    }
   });
 });
 
@@ -206,7 +244,7 @@ describe('inner walls, doors and junctions', () => {
   });
 
   it('has 3x3 floor nodes in a 4x4 cell room, none on the walls', () => {
-    const bp = smallShip();
+    const bp = { ...smallShip(), items: [] };
     const { nav } = buildSpaceshipLayout(bp, sizeOf);
     expect(nav.nodes).toHaveLength(9);
     expect(nav.nodes.map((n) => n.node)).toContainEqual({ x: 2, y: 2 });
@@ -334,34 +372,36 @@ describe('inner walls, doors and junctions', () => {
 
 describe('items on nodes', () => {
   /**
-   * Hull 4x4 cells split by a wall at x = 2 (px 32). The bed is 28x36 px, so it fits on node
-   * (1, 2) = (16, 32) px with exactly 2 px clearance to the wall and to the hull wall.
+   * Hull 4x4 cells split by a wall at x = 3 (px 48). The bridge seat is 32x32 px and occupies
+   * no node, so with a pixel offset of -2 it fits on node (2, 2) = (32, 32) px with exactly 2 px
+   * clearance to the wall.
    */
   function roomWithBed(item: Partial<SpaceshipBlueprint['items'][number]>): SpaceshipBlueprint {
     return {
       name: 'node-items',
       platform: [{ x: 0, y: 0 }],
       hull: [{ x: 0, y: 0, w: 4, h: 4 }],
-      walls: [{ x1: 2, y1: 0, x2: 2, y2: 4 }],
+      walls: [{ x1: 3, y1: 0, x2: 3, y2: 4 }],
       doors: [],
-      items: [{ type: 'bed', ...item }],
+      items: [{ type: 'bridge-seat', ...item }],
     };
   }
 
   it('places the sprite on the node plus the offset', () => {
-    const bp = roomWithBed({ node: { x: 1, y: 2 }, offset: { x: 0, y: -8 } });
+    const bp = roomWithBed({ node: { x: 2, y: 2 }, offset: { x: -2, y: -8 } });
     expect(validateSpaceship(bp, sizeOf)).toEqual([]);
     const layout = buildSpaceshipLayout(bp, sizeOf);
-    const bed = layout.sprites.find((s) => s.frame === 'inner-cabin-bed');
-    // Node (1, 2) is at (16, 32) px; the pivot of the 64 px tile is (32, 32).
-    expect(bed).toMatchObject({ x: 16 - 32, y: 32 - 8 - 32, layer: 'inner' });
+    const seat = layout.sprites.find((s) => s.frame === 'inner-bridge-seat-main');
+    // Node (2, 2) is at (32, 32) px; the pivot of the 64 px tile is (32, 32).
+    expect(seat).toMatchObject({ x: -2, y: -8, layer: 'inner' });
   });
 
   it('uses the offset for precise placing next to a wall', () => {
-    expect(validateSpaceship(roomWithBed({ node: { x: 1, y: 2 } }), sizeOf)).toEqual([]);
-    const toWall = roomWithBed({ node: { x: 1, y: 2 }, offset: { x: 1, y: 0 } });
+    const fits = roomWithBed({ node: { x: 2, y: 2 }, offset: { x: -2, y: 0 } });
+    expect(validateSpaceship(fits, sizeOf)).toEqual([]);
+    const toWall = roomWithBed({ node: { x: 2, y: 2 }, offset: { x: -1, y: 0 } });
     expect(validateSpaceship(toWall, sizeOf).join()).toMatch(/touches an inner wall/);
-    const toHull = roomWithBed({ node: { x: 1, y: 2 }, offset: { x: -1, y: 0 } });
+    const toHull = roomWithBed({ node: { x: 2, y: 2 }, offset: { x: -2, y: 15 } });
     expect(validateSpaceship(toHull, sizeOf).join()).toMatch(/outside the hull/);
   });
 
@@ -374,7 +414,7 @@ describe('items on nodes', () => {
   it('rejects nodes outside the room, on a wall, bad nodes and outer items', () => {
     const outside = roomWithBed({ node: { x: 9, y: 9 } });
     expect(validateSpaceship(outside, sizeOf).join()).toMatch(/node is not on the floor/);
-    const onWall = roomWithBed({ node: { x: 2, y: 2 } });
+    const onWall = roomWithBed({ node: { x: 3, y: 2 } });
     expect(validateSpaceship(onWall, sizeOf).join()).toMatch(/node is not on the floor/);
     const fractional = roomWithBed({ node: { x: 1.5, y: 1 } });
     expect(validateSpaceship(fractional, sizeOf).join()).toMatch(/whole numbers/);
@@ -391,12 +431,167 @@ describe('items on nodes', () => {
   });
 
   it('rejects overlap with another item, also across placement styles', () => {
-    const bp = roomWithBed({ node: { x: 1, y: 2 } });
-    bp.items.push({ type: 'bed', node: { x: 1, y: 2 }, offset: { x: 0, y: 1 } });
+    const bp = roomWithBed({ node: { x: 2, y: 2 }, offset: { x: -2, y: 0 } });
+    bp.items.push({ type: 'bridge-seat', node: { x: 2, y: 2 }, offset: { x: -2, y: 1 } });
     expect(validateSpaceship(bp, sizeOf).join()).toMatch(/overlaps/);
-    const mixed = roomWithBed({ node: { x: 1, y: 2 } });
-    mixed.items.push({ type: 'bed', tile: { x: 0, y: 0 } });
+    const mixed = roomWithBed({ node: { x: 2, y: 2 }, offset: { x: -2, y: 0 } });
+    mixed.items.push({ type: 'bridge-seat', tile: { x: 0, y: 0 } });
     expect(validateSpaceship(mixed, sizeOf).join()).toMatch(/overlaps/);
+  });
+});
+
+describe('occupied and interaction nodes (issue #10)', () => {
+  /** Hull 8x4 cells (two tiles), no inner walls. Floor nodes: x 1..7, y 1..3. */
+  function wideRoom(items: SpaceshipBlueprint['items']): SpaceshipBlueprint {
+    return {
+      name: 'occupancy',
+      platform: [
+        { x: 0, y: 0 },
+        { x: 4, y: 0 },
+      ],
+      hull: [{ x: 0, y: 0, w: 8, h: 4 }],
+      walls: [],
+      doors: [],
+      items,
+    };
+  }
+  const nodeKeys = (nodes: { node: { x: number; y: number } }[]): string[] =>
+    nodes.map((n) => `${n.node.x},${n.node.y}`);
+
+  it('removes the occupied nodes of a tile item from the nav graph', () => {
+    const layout = buildSpaceshipLayout(smallShip(), sizeOf);
+    // The bed stands on the middle node (2, 2): it occupies the column x = 1, crew uses it
+    // from the middle node and faces the bed.
+    expect(nodeKeys(layout.items[0]?.occupied ?? [])).toEqual(['1,1', '1,2', '1,3']);
+    expect(layout.items[0]?.interaction).toMatchObject({
+      node: { x: 2, y: 2 },
+      facing: 'left',
+    });
+    expect(layout.nav.nodes).toHaveLength(9 - 3);
+    expect(nodeKeys(layout.nav.nodes)).not.toContain('1,2');
+    // Node (1, 2) is at (16, 32) px, the pivot is (32, 32).
+    expect(layout.items[0]?.occupied[1]).toMatchObject({ x: -16, y: 0 });
+  });
+
+  it('lets an item occupy no node: the seat is only an interaction node', () => {
+    const layout = buildSpaceshipLayout(
+      { ...smallShip(), items: [{ type: 'bridge-seat', tile: { x: 0, y: 0 } }] },
+      sizeOf,
+    );
+    expect(layout.items[0]?.occupied).toEqual([]);
+    expect(layout.items[0]?.interaction).toMatchObject({ node: { x: 2, y: 2 }, facing: 'up' });
+    expect(layout.nav.nodes).toHaveLength(9);
+    expect(nodeKeys(layout.nav.nodes)).toContain('2,2');
+  });
+
+  it('allows a diagonal facing and an interaction node shared by several items', () => {
+    const layout = buildSpaceshipLayout(
+      {
+        ...smallShip(),
+        items: [{ type: 'bridge-console-left', tile: { x: 0, y: 0 } }],
+      },
+      sizeOf,
+    );
+    // The console occupies (1, 3) and is used from the middle node, facing down-left.
+    expect(nodeKeys(layout.items[0]?.occupied ?? [])).toEqual(['1,3']);
+    expect(layout.items[0]?.interaction).toMatchObject({
+      node: { x: 2, y: 2 },
+      facing: 'down-left',
+    });
+    const pilot = buildSpaceshipLayout(
+      {
+        ...smallShip(),
+        items: [
+          { type: 'bridge-seat', tile: { x: 0, y: 0 } },
+          { type: 'bridge-monitor', tile: { x: 0, y: 0 } },
+        ],
+      },
+      sizeOf,
+    );
+    expect(pilot.items[0]?.interaction).toEqual(pilot.items[1]?.interaction);
+  });
+
+  it('anchors a node item on its node', () => {
+    const layout = buildSpaceshipLayout(wideRoom([{ type: 'bed', node: { x: 3, y: 2 } }]), sizeOf);
+    expect(nodeKeys(layout.items[0]?.occupied ?? [])).toEqual(['2,1', '2,2', '2,3']);
+    expect(layout.items[0]?.interaction).toMatchObject({ node: { x: 3, y: 2 }, facing: 'left' });
+  });
+
+  it('rejects crew that starts on, ends on or walks over an occupied node', () => {
+    const bp = wideRoom([{ type: 'bed', node: { x: 3, y: 2 } }]);
+    bp.crew = [
+      {
+        path: [
+          { x: 1, y: 2 },
+          { x: 2, y: 2 },
+        ],
+      },
+    ];
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(/node \(2, 2\) is occupied by item "bed"/);
+    bp.crew = [
+      {
+        path: [
+          { x: 1, y: 2 },
+          { x: 4, y: 2 },
+        ],
+      },
+    ];
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(/crosses node \(2, 2\) occupied/);
+    bp.crew = [
+      {
+        path: [
+          { x: 1, y: 1 },
+          { x: 7, y: 1 },
+        ],
+      },
+    ];
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(/crosses node \(2, 1\) occupied/);
+    bp.crew = [
+      {
+        path: [
+          { x: 3, y: 2 },
+          { x: 7, y: 2 },
+        ],
+      },
+    ]; // the interaction node (3, 2) is free
+    expect(validateSpaceship(bp, sizeOf)).toEqual([]);
+  });
+
+  it('rejects two items that occupy the same node', () => {
+    const bp = wideRoom([
+      { type: 'bed', node: { x: 3, y: 2 } },
+      { type: 'bed', node: { x: 3, y: 2 }, offset: { x: 0, y: 1 } },
+    ]);
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(
+      /occupied node \(2, 1\) is already occupied by item "bed"/,
+    );
+  });
+
+  it('rejects an interaction node that is occupied by another item', () => {
+    // The second bed occupies the column x = 3, which holds the interaction node of the first.
+    const bp = wideRoom([
+      { type: 'bed', node: { x: 3, y: 2 } },
+      { type: 'bed', node: { x: 4, y: 2 } },
+    ]);
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(
+      /interaction node \(3, 2\) is occupied by item "bed"/,
+    );
+  });
+
+  it('rejects an interaction node that is not on the floor', () => {
+    // The engine is used from the node above it: (4, 0) is on the hull wall.
+    const bp = wideRoom([{ type: 'engine-room', node: { x: 4, y: 1 } }]);
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(
+      /interaction node \(4, 0\) is not on the floor/,
+    );
+  });
+
+  it('rejects an occupied node that is not on the floor', () => {
+    // The console occupies the node left and below its anchor: (1, 4) is on the hull wall.
+    const bp = wideRoom([{ type: 'bridge-console-left', node: { x: 2, y: 3 } }]);
+    expect(validateSpaceship(bp, sizeOf).join()).toMatch(
+      /occupied node \(1, 4\) is not on the floor/,
+    );
   });
 });
 

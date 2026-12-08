@@ -5,7 +5,11 @@ import {
   type CellPoint,
   type CrewLayout,
   type DoorLayout,
+  type Facing,
   type FrameSizeLookup,
+  type ItemLayout,
+  type NavNode,
+  type NodePoint,
   type PxPoint,
   type SpaceshipBlueprint,
   type SpaceshipLayout,
@@ -405,53 +409,11 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     }
   }
   for (const door of doorSpecs) walkNodes.set(cellKey(door.x, door.y), { x: door.x, y: door.y });
-  const walkGrid = createWalkGrid(
-    [...walkNodes.values()].sort((a, b) => a.y - b.y || a.x - b.x),
-    new Set(innerEdges.keys()),
-  );
-
-  // ---- Crew ---------------------------------------------------------------
-  const crewAbs: CrewLayout[] = [];
-  (bp.crew ?? []).forEach((member, index) => {
-    const label = `crew member ${index}`;
-    const path = member.path;
-    if (path.length === 0) {
-      errors.push(`${label} has an empty path`);
-      return;
-    }
-    let valid = true;
-    path.forEach((node, i) => {
-      if (!isInt(node.x, node.y) || !walkGrid.has(node)) {
-        errors.push(
-          `${label}: path node (${node.x}, ${node.y}) is not on the floor (inside a room, not on a wall)`,
-        );
-        valid = false;
-        return;
-      }
-      const prev = path[i - 1];
-      if (!prev || !isInt(prev.x, prev.y)) return;
-      if (prev.x !== node.x && prev.y !== node.y) {
-        errors.push(
-          `${label}: path step (${prev.x}, ${prev.y}) -> (${node.x}, ${node.y}) must follow a row or column`,
-        );
-        valid = false;
-        return;
-      }
-      // Walk the step node by node: walls may only be crossed at door nodes.
-      const stepX = Math.sign(node.x - prev.x);
-      const stepY = Math.sign(node.y - prev.y);
-      for (let x = prev.x, y = prev.y; x !== node.x || y !== node.y; x += stepX, y += stepY) {
-        const to = { x: x + stepX, y: y + stepY };
-        if (walkGrid.canStep({ x, y }, to)) continue;
-        valid = false;
-        errors.push(
-          `${label}: path crosses a wall at node (${to.x}, ${to.y}); walls can only be crossed at doors`,
-        );
-        break;
-      }
-    });
-    if (valid) crewAbs.push({ path: path.map(nodeToPx) });
-  });
+  // Floor of the rooms without items. The walk grid (floor minus occupied nodes) follows after
+  // the items.
+  const floorNodes = [...walkNodes.values()].sort((a, b) => a.y - b.y || a.x - b.x);
+  const blockedEdges = new Set(innerEdges.keys());
+  const floorGrid = createWalkGrid(floorNodes, blockedEdges);
 
   // ---- Platform sprites ---------------------------------------------------
   const platform: SpritePlacement[] = [];
@@ -471,6 +433,14 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
   const flames: SpritePlacement[] = [];
   const muzzles: PxPoint[] = [];
   const itemRects: { type: string; x: number; y: number; w: number; h: number }[] = [];
+  /** Occupied node key -> item type (issue #10). */
+  const occupiedBy = new Map<string, string>();
+  const itemNodes: {
+    type: string;
+    occupied: NodePoint[];
+    interaction?: NodePoint & { facing: Facing };
+  }[] = [];
+  const interactionChecks: { label: string; node: NodePoint }[] = [];
 
   /** Why a room item at this centre cannot stand there, or undefined when it fits. */
   const roomFootprintError = (cx: number, cy: number, w: number, h: number): string | undefined => {
@@ -525,7 +495,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
         errors.push(`${label}: only inner items can be placed on a node`);
         continue;
       }
-      if (!walkGrid.has(node)) {
+      if (!floorGrid.has(node)) {
         errors.push(`${label}: node is not on the floor (inside a room, not on a wall)`);
         continue;
       }
@@ -581,6 +551,40 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     }
     itemRects.push({ type: item.type, x: cx, y: cy, w, h });
 
+    // Occupied and interaction nodes (issue #10), relative to the anchor node: the middle node
+    // of the tile, or the node itself.
+    const anchor = tile ? { x: tile.x + TILE_CELLS / 2, y: tile.y + TILE_CELLS / 2 } : node;
+    if (type.kind === 'inner' && anchor) {
+      const occupied: NodePoint[] = [];
+      for (const rel of type.occupies ?? []) {
+        const n = { x: anchor.x + rel.x, y: anchor.y + rel.y };
+        const key = cellKey(n.x, n.y);
+        if (tile && (Math.abs(rel.x) > 1 || Math.abs(rel.y) > 1)) {
+          errors.push(`${label}: occupied node (${n.x}, ${n.y}) is outside the tile`);
+        } else if (!floorGrid.has(n) || doorNodeKeys.has(key)) {
+          errors.push(
+            `${label}: occupied node (${n.x}, ${n.y}) is not on the floor (inside a room, not on a wall or a door)`,
+          );
+        } else if (occupiedBy.has(key)) {
+          errors.push(
+            `${label}: occupied node (${n.x}, ${n.y}) is already occupied by item "${occupiedBy.get(key)}"`,
+          );
+        } else {
+          occupiedBy.set(key, item.type);
+          occupied.push(n);
+        }
+      }
+      const interaction = type.interaction
+        ? {
+            x: anchor.x + type.interaction.x,
+            y: anchor.y + type.interaction.y,
+            facing: type.interaction.facing,
+          }
+        : undefined;
+      if (interaction) interactionChecks.push({ label, node: interaction });
+      itemNodes.push({ type: item.type, occupied, interaction });
+    }
+
     pushSprite(type.kind === 'inner' ? inner : outer, type.kind, type.frame, cx, cy);
     if (type.flame) {
       pushSprite(
@@ -593,6 +597,76 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     }
     if (type.muzzle) muzzles.push({ x: cx + type.muzzle.x, y: cy + type.muzzle.y });
   }
+
+  // ---- Walk grid without the occupied nodes --------------------------------
+  const walkGrid = createWalkGrid(
+    floorNodes.filter((n) => !occupiedBy.has(cellKey(n.x, n.y))),
+    blockedEdges,
+  );
+  for (const { label, node } of interactionChecks) {
+    const where = `${label}: interaction node (${node.x}, ${node.y})`;
+    const occupier = occupiedBy.get(cellKey(node.x, node.y));
+    if (!floorGrid.has(node)) {
+      errors.push(`${where} is not on the floor (inside a room, not on a wall)`);
+    } else if (occupier) {
+      errors.push(`${where} is occupied by item "${occupier}"`);
+    } else if (walkGrid.neighbours(node).length === 0) {
+      errors.push(`${where} cannot be reached: no free node next to it`);
+    }
+  }
+
+  // ---- Crew ---------------------------------------------------------------
+  const crewAbs: CrewLayout[] = [];
+  (bp.crew ?? []).forEach((member, index) => {
+    const label = `crew member ${index}`;
+    const path = member.path;
+    if (path.length === 0) {
+      errors.push(`${label} has an empty path`);
+      return;
+    }
+    let valid = true;
+    path.forEach((node, i) => {
+      if (!isInt(node.x, node.y) || !floorGrid.has(node)) {
+        errors.push(
+          `${label}: path node (${node.x}, ${node.y}) is not on the floor (inside a room, not on a wall)`,
+        );
+        valid = false;
+        return;
+      }
+      const occupier = occupiedBy.get(cellKey(node.x, node.y));
+      if (occupier) {
+        errors.push(`${label}: path node (${node.x}, ${node.y}) is occupied by item "${occupier}"`);
+        valid = false;
+        return;
+      }
+      const prev = path[i - 1];
+      if (!prev || !isInt(prev.x, prev.y)) return;
+      if (prev.x !== node.x && prev.y !== node.y) {
+        errors.push(
+          `${label}: path step (${prev.x}, ${prev.y}) -> (${node.x}, ${node.y}) must follow a row or column`,
+        );
+        valid = false;
+        return;
+      }
+      // Walk the step node by node: walls may only be crossed at door nodes, and occupied
+      // nodes cannot be crossed at all.
+      const stepX = Math.sign(node.x - prev.x);
+      const stepY = Math.sign(node.y - prev.y);
+      for (let x = prev.x, y = prev.y; x !== node.x || y !== node.y; x += stepX, y += stepY) {
+        const to = { x: x + stepX, y: y + stepY };
+        if (walkGrid.canStep({ x, y }, to)) continue;
+        valid = false;
+        const occupiedTo = occupiedBy.get(cellKey(to.x, to.y));
+        errors.push(
+          occupiedTo
+            ? `${label}: path crosses node (${to.x}, ${to.y}) occupied by item "${occupiedTo}"`
+            : `${label}: path crosses a wall at node (${to.x}, ${to.y}); walls can only be crossed at doors`,
+        );
+        break;
+      }
+    });
+    if (valid) crewAbs.push({ path: path.map(nodeToPx) });
+  });
 
   for (const frame of missingFrames) errors.push(`unknown atlas frame "${frame}"`);
   if (errors.length > 0 || platformTiles.size === 0) return { errors };
@@ -616,6 +690,19 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     x: s.x - pivot.x,
     y: s.y - pivot.y,
   });
+
+  const toNavNode = (node: NodePoint): NavNode => {
+    const p = nodeToPx(node);
+    return { node, x: p.x - pivot.x, y: p.y - pivot.y };
+  };
+  const items: ItemLayout[] = itemNodes.map((item) => ({
+    type: item.type,
+    occupied: item.occupied.map(toNavNode),
+    interaction: item.interaction && {
+      ...toNavNode(item.interaction),
+      facing: item.interaction.facing,
+    },
+  }));
 
   const doors = doorsAbs.map((d) => ({ ...d, x: d.x - pivot.x, y: d.y - pivot.y }));
   const crew = crewAbs.map((c) => ({
@@ -655,6 +742,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
       ],
       doors,
       crew,
+      items,
       nav: toNavGraph(walkGrid, pivot),
       hullCells: hullList.map((c) => ({ x: c.x * CELL_PX - pivot.x, y: c.y * CELL_PX - pivot.y })),
       size: { w: right - left, h: bottom - top },

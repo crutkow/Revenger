@@ -7,6 +7,7 @@ import {
   type SpaceshipBlueprint,
   type SpaceshipLayout,
 } from '@/spaceship/blueprintTypes';
+import { facingAngle } from '@/spaceship/grid';
 import { buildSpaceshipLayout } from '@/spaceship/spaceshipBuilder';
 import { CrewMember } from './CrewMember';
 import type { TurnDirection } from './Ship';
@@ -124,6 +125,29 @@ export class Spaceship extends Phaser.GameObjects.Container {
     for (const node of nodes) g.fillCircle(node.x, node.y, 1.5);
     g.fillStyle(Palette.Danger, 0.9);
     for (const door of this.layout.doors) g.fillCircle(door.x, door.y, 2.5);
+
+    // Items (issue #10): occupied nodes (red crosses) and interaction nodes (blue rings).
+    g.lineStyle(1, Palette.Danger, 0.9);
+    for (const item of this.layout.items) {
+      for (const n of item.occupied) {
+        g.lineBetween(n.x - 2, n.y - 2, n.x + 2, n.y + 2);
+        g.lineBetween(n.x - 2, n.y + 2, n.x + 2, n.y - 2);
+      }
+    }
+    g.lineStyle(1, Palette.Hud, 1);
+    for (const item of this.layout.items) {
+      const spot = item.interaction;
+      if (!spot) continue;
+      g.strokeCircle(spot.x, spot.y, 3);
+      // Short line in the facing direction of the crew member.
+      const angle = facingAngle(spot.facing);
+      g.lineBetween(
+        spot.x + Math.cos(angle) * 3,
+        spot.y + Math.sin(angle) * 3,
+        spot.x + Math.cos(angle) * 8,
+        spot.y + Math.sin(angle) * 8,
+      );
+    }
 
     this.add(g);
     this.gridOverlay = g;
