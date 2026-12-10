@@ -45,8 +45,7 @@
     { "type": "cannon", "tile": { "x": 12, "y": 0 } },
 
     { "type": "bridge-console-left", "tile": { "x": 6, "y": 4 } },
-    { "type": "bridge-seat", "tile": { "x": 10, "y": 4 } },
-    { "type": "bridge-monitor", "tile": { "x": 10, "y": 4 } },
+    { "type": "bridge-seat-with-monitor", "tile": { "x": 10, "y": 4 } },
     { "type": "bridge-console-right", "tile": { "x": 14, "y": 4 } },
 
     { "type": "thruster-left", "tile": { "x": 0, "y": 8 } },

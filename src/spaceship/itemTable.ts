@@ -20,15 +20,15 @@ export interface ItemType {
   /**
    * Inner items only (issue #10): nodes the item occupies, as offsets in nodes from the anchor
    * node. Crew cannot walk on an occupied node. Empty or missing = the item occupies no node
-   * (e.g. a seat: the crew member sits on it). The anchor is the middle node of the tile for
-   * `tile` placement (so offsets are -1..1 there) and the `node` itself for `node` placement.
+   * (e.g. a chair). The anchor is the middle node of the tile for `tile` placement (so offsets
+   * are -1..1 there) and the `node` itself for `node` placement.
    */
   occupies?: readonly NodePoint[];
   /**
    * Inner items only (issue #10): the one node where crew interacts with the item, as an offset
    * in nodes from the anchor node, and the direction the crew member faces there. The node lies
-   * on the item or next to it (also diagonally) and is never occupied. Several items may use the
-   * same node (the pilot uses the seat and the monitor from one node).
+   * on the item or next to it (also diagonally) and is never occupied. Every item has its own
+   * interaction node.
    */
   interaction?: InteractionSpec;
 }
@@ -50,18 +50,12 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
     ],
     interaction: { x: 0, y: 0, facing: 'left' },
   },
-  // The crew member sits on the seat: it occupies no node. Seat and monitor share one
-  // interaction node, the pilot uses both at once.
-  'bridge-seat': {
-    frame: 'inner-bridge-seat-main',
+  // Pilot's seat with the monitor in one sprite (36x50). The monitor occupies the top row of
+  // nodes, the pilot sits on the middle node and faces the monitor.
+  'bridge-seat-with-monitor': {
+    frame: 'inner-bridge-seat-with-monitor',
     kind: 'inner',
-    offset: { x: 0, y: 8 },
-    interaction: { x: 0, y: 0, facing: 'up' },
-  },
-  'bridge-monitor': {
-    frame: 'inner-bridge-monitor',
-    kind: 'inner',
-    offset: { x: 0, y: -20 },
+    offset: { x: 0, y: -1 },
     occupies: [
       { x: -1, y: -1 },
       { x: 0, y: -1 },

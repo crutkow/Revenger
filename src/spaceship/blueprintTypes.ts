@@ -17,7 +17,6 @@
  * Room items (issue #10) occupy 0 or more nodes (crew cannot walk there) and have one
  * interaction node, on the item or next to it (also diagonally), which is never occupied, and
  * the direction the crew member faces there. Both are defined per item type in `itemTable.ts`.
- * Items may share an interaction node.
  */
 
 /** Edge length of one grid cell in pixels. */
@@ -196,10 +195,7 @@ export interface ItemLayout {
   type: string;
   /** Nodes the item occupies. Not part of the nav graph. */
   occupied: NavNode[];
-  /**
-   * The node where crew interacts with the item. Items may share a node (the pilot uses the
-   * seat and the monitor from one node).
-   */
+  /** The node where crew interacts with the item. */
   interaction?: InteractionLayout;
 }
 

@@ -25,7 +25,7 @@
     { "name": "inner-door_horizontal", "x": 1, "y": 2, "w": 12, "h": 6 },
     { "name": "inner-door_vertical", "x": 2, "y": 2, "w": 6, "h": 12 },
     { "name": "inner-cabin-bed", "x": 0, "y": 3, "w": 28, "h": 36 },
-    { "name": "inner-bridge-monitor", "x": 1, "y": 3, "w": 36, "h": 16 },
+    { "name": "inner-bridge-seat-with-monitor", "x": 1, "y": 3, "w": 36, "h": 50 },
     { "name": "inner-bridge-console-corner-bottom-left", "x": 2, "y": 3, "w": 22, "h": 20 },
     { "name": "inner-bridge-console-corner-bottom-right", "x": 3, "y": 3, "w": 22, "h": 20 },
     { "name": "inner-bridge-seat-main", "x": 4, "y": 3, "w": 32, "h": 32 },
