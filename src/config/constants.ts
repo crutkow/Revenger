@@ -88,6 +88,14 @@ export const Gameplay = {
   /** Where the ship sits vertically on screen (0 = top, 0.5 = centre, 1 = bottom). */
   shipScreenY: 0.6,
   playerStartShields: 3,
+  /** Energy stored on the ship (issue #11). Used by shooting and thrusting. */
+  playerMaxEnergy: 100,
+  /** Energy one shot costs. */
+  energyPerShot: 5,
+  /** Energy the thrust drains per second while it is on. */
+  energyPerSecondThrust: 15,
+  /** Energy regained per second for every engineer at the engine room. */
+  energyRegenPerEngineerPerSec: 12,
   playerInvulnerableMs: 1500,
   bulletSpeed: 620,
   bulletLifespanMs: 1100,

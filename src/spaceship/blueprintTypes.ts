@@ -19,6 +19,12 @@
  * the direction the crew member faces there. Both are defined per item type in `itemTable.ts`.
  */
 
+/**
+ * Role a crew member has while it interacts with an item (issue #11): pilots sit at a seat with
+ * a monitor, operators use consoles, engineers work at the engine room. See `ITEM_TYPES`.
+ */
+export type CrewRole = 'pilot' | 'operator' | 'engineer';
+
 /** Edge length of one grid cell in pixels. */
 export const CELL_PX = 16;
 /** Platform tile edge length in cells (64 px). */
@@ -193,6 +199,8 @@ export interface InteractionLayout extends NavNode {
 export interface ItemLayout {
   /** Key of `ITEM_TYPES`. */
   type: string;
+  /** Role of the crew member at the interaction node (issue #11). */
+  role?: CrewRole;
   /** Nodes the item occupies. Not part of the nav graph. */
   occupied: NavNode[];
   /** The node where crew interacts with the item. */

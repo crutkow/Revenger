@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWalker, stepWalker } from './crew';
+import { createWalker, startRoute, stepRoute, stepWalker } from './crew';
 
 const path = [
   { x: 0, y: 0 },
@@ -39,6 +39,29 @@ describe('stepWalker', () => {
     stepWalker(w, path, 1000, 100, 1000); // 500 ms wait left, then 500 ms walking back
     expect(w.y).toBeCloseTo(0);
     expect(w.moving).toBe(true);
+  });
+
+  it('walks a route once and reports arrival', () => {
+    const w = createWalker(path);
+    startRoute(w);
+    expect(stepRoute(w, path, 500, 100)).toBe(false);
+    expect(w.x).toBeCloseTo(50);
+    expect(w.moving).toBe(true);
+    expect(stepRoute(w, path, 900, 100)).toBe(false); // 90 px: 50 along x, 40 along y
+    expect(w.x).toBeCloseTo(100);
+    expect(w.y).toBeCloseTo(40);
+    expect(stepRoute(w, path, 200, 100)).toBe(true);
+    expect(w).toMatchObject({ x: 100, y: 50 });
+    expect(stepRoute(w, path, 200, 100)).toBe(true);
+    expect(w.moving).toBe(false);
+  });
+
+  it('arrives at once when the route is one point', () => {
+    const one = [{ x: 5, y: 5 }];
+    const w = createWalker(one);
+    startRoute(w);
+    expect(stepRoute(w, one, 16, 100)).toBe(true);
+    expect(w.moving).toBe(false);
   });
 
   it('stays put with a single point', () => {

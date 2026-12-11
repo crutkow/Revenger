@@ -39,6 +39,51 @@ export function createWalker(path: readonly PxPoint[]): WalkerState {
   };
 }
 
+/**
+ * Prepares a walker to walk `route` once (issue #11), starting at its current position. The
+ * route usually starts at that position.
+ */
+export function startRoute(state: WalkerState): void {
+  state.index = 0;
+  state.moving = false;
+}
+
+/**
+ * Advances the walker along `route` (walked once, no waiting, no way back). Returns true when
+ * it stands on the last point.
+ */
+export function stepRoute(
+  state: WalkerState,
+  route: readonly PxPoint[],
+  dtMs: number,
+  speedPxPerSec: number,
+): boolean {
+  state.moving = false;
+  let budget = (speedPxPerSec * dtMs) / 1000;
+  while (state.index < route.length) {
+    const target = route[state.index];
+    if (!target) break;
+    const dx = target.x - state.x;
+    const dy = target.y - state.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0) state.heading = Math.atan2(dy, dx);
+
+    if (dist > budget) {
+      state.x += (dx / dist) * budget;
+      state.y += (dy / dist) * budget;
+      state.moving = true;
+      return false;
+    }
+
+    state.x = target.x;
+    state.y = target.y;
+    budget -= dist;
+    if (dist > 0) state.moving = true;
+    state.index += 1;
+  }
+  return true;
+}
+
 /** Advances the walker by `dtMs`. Waits `endWaitMs` at both ends of the path. */
 export function stepWalker(
   state: WalkerState,

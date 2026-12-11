@@ -4,6 +4,7 @@ import { EventBus } from '@/core/EventBus';
 import { commitHighScore, setState } from '@/core/Registry';
 import { Bullet } from '@/entities/Bullet';
 import { Spaceship } from '@/entities/Spaceship';
+import type { Blocker } from '@/spaceship/attributes';
 import type { SpaceshipBlueprint } from '@/spaceship/blueprintTypes';
 import {
   ASTEROID_TIERS,
@@ -43,6 +44,10 @@ export class BattleScene extends Phaser.Scene {
   private spawnTimer?: Phaser.Time.TimerEvent;
   private score = 0;
   private isGameOver = false;
+  /** Last attributes sent to the HUD, so it only gets updates when something changed. */
+  private publishedAttributes = '';
+  /** Reason shown in the HUD for the controls that do not work (issue #11). */
+  private lastBlocker?: Blocker;
 
   constructor() {
     super(SceneKeys.Battle);
@@ -51,6 +56,8 @@ export class BattleScene extends Phaser.Scene {
   create(): void {
     this.score = 0;
     this.isGameOver = false;
+    this.publishedAttributes = '';
+    this.lastBlocker = undefined;
     this.cameras.main.fadeIn(240, 0, 0, 0);
 
     this.createBackground();
@@ -84,6 +91,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.publishScore();
     this.publishShields();
+    this.publishAttributes();
     EventBus.emit('hud:message', 'ENGAGE', 1200);
 
     this.applyCameraView();
@@ -101,13 +109,28 @@ export class BattleScene extends Phaser.Scene {
 
     const isDown = (keys: Phaser.Input.Keyboard.Key[]): boolean => keys.some((key) => key.isDown);
 
-    this.player.applyThrust(isDown(this.keys.thrust));
+    const wantsThrust = isDown(this.keys.thrust);
     const turn = (isDown(this.keys.right) ? 1 : 0) - (isDown(this.keys.left) ? 1 : 0);
-    this.player.steer(turn as -1 | 0 | 1);
+    const wantsFire = isDown(this.keys.fire);
 
-    if (isDown(this.keys.fire)) this.fire();
+    this.player.applyThrust(wantsThrust, delta);
+    this.player.steer(turn as -1 | 0 | 1);
+    if (wantsFire) this.fire();
+
+    this.reportBlocker(
+      (wantsThrust || turn !== 0 ? this.player.flightBlocker : undefined) ??
+        (wantsFire ? this.player.fireBlocker : undefined),
+    );
+    this.publishAttributes();
 
     this.despawnFarAsteroids();
+  }
+
+  /** Tells the player why a control does nothing (no pilot, no operator, no energy). */
+  private reportBlocker(blocker: Blocker | undefined): void {
+    if (blocker === this.lastBlocker) return;
+    this.lastBlocker = blocker;
+    if (blocker) EventBus.emit('hud:message', blocker, 900);
   }
 
   /** Camera zoom so that `Gameplay.viewHeight` world units fit the screen height. */
@@ -414,6 +437,23 @@ export class BattleScene extends Phaser.Scene {
   private publishShields(): void {
     setState(this, 'shields', this.player.shields);
     EventBus.emit('hud:shields', this.player.shields, this.player.maxShields);
+  }
+
+  /** Sends energy and crew attributes (issue #11) to the HUD when they changed. */
+  private publishAttributes(): void {
+    const { crew, pilots, operators, engineers } = this.player.attributes;
+    const energy = Math.round(this.player.energy);
+    const key = `${energy}|${crew}|${pilots}|${operators}|${engineers}`;
+    if (key === this.publishedAttributes) return;
+    this.publishedAttributes = key;
+    EventBus.emit('hud:attributes', {
+      energy,
+      maxEnergy: this.player.maxEnergy,
+      crew,
+      pilots,
+      operators,
+      engineers,
+    });
   }
 
   private handleResize(): void {

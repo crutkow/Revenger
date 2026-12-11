@@ -4,6 +4,7 @@ import {
   TILE_PX,
   type CellPoint,
   type CrewLayout,
+  type CrewRole,
   type DoorLayout,
   type Facing,
   type FrameSizeLookup,
@@ -437,6 +438,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
   const occupiedBy = new Map<string, string>();
   const itemNodes: {
     type: string;
+    role?: CrewRole;
     occupied: NodePoint[];
     interaction?: NodePoint & { facing: Facing };
   }[] = [];
@@ -582,7 +584,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
           }
         : undefined;
       if (interaction) interactionChecks.push({ label, node: interaction });
-      itemNodes.push({ type: item.type, occupied, interaction });
+      itemNodes.push({ type: item.type, role: type.role, occupied, interaction });
     }
 
     pushSprite(type.kind === 'inner' ? inner : outer, type.kind, type.frame, cx, cy);
@@ -697,6 +699,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
   };
   const items: ItemLayout[] = itemNodes.map((item) => ({
     type: item.type,
+    role: item.role,
     occupied: item.occupied.map(toNavNode),
     interaction: item.interaction && {
       ...toNavNode(item.interaction),

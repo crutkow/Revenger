@@ -5,6 +5,7 @@ import type { AtlasDescriptor } from '@/atlas/atlasTypes';
 import type { FrameSizeLookup, SpaceshipBlueprint } from './blueprintTypes';
 import { FACING_STEP } from './grid';
 import { ITEM_TYPES } from './itemTable';
+import { assignStations } from './navigation';
 import { buildSpaceshipLayout, junctionFrame, validateSpaceship } from './spaceshipBuilder';
 
 const readJson = <T>(path: string): T =>
@@ -81,10 +82,30 @@ describe('spaceship_01 blueprint', () => {
     expect(leaves.filter((s) => s.frame === 'inner-door_vertical')).toHaveLength(4);
   });
 
-  it('has two crew members', () => {
+  it('has five crew members', () => {
     const layout = buildSpaceshipLayout(blueprint, sizeOf);
-    expect(layout.crew).toHaveLength(2);
-    expect(layout.sprites.filter((s) => s.layer === 'crew')).toHaveLength(2);
+    expect(layout.crew).toHaveLength(5);
+    expect(layout.sprites.filter((s) => s.layer === 'crew')).toHaveLength(5);
+  });
+
+  it('has a station for a pilot, two operators and an engineer, all reachable by the crew', () => {
+    const layout = buildSpaceshipLayout(blueprint, sizeOf);
+    const stations = layout.items.flatMap((item) =>
+      item.role && item.interaction ? [{ role: item.role, spot: item.interaction }] : [],
+    );
+    expect(stations.map((s) => s.role).sort()).toEqual([
+      'engineer',
+      'operator',
+      'operator',
+      'pilot',
+    ]);
+    const starts = layout.crew.map((member) => member.path[0] ?? { x: 0, y: 0 });
+    const assignments = assignStations(
+      layout.nav,
+      starts,
+      stations.map((s) => s.spot),
+    );
+    expect(assignments).toHaveLength(4);
   });
 
   it('gives every room item one interaction node on the walkable nodes', () => {

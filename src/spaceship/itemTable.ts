@@ -1,4 +1,4 @@
-import type { Facing, NodePoint, PxPoint } from './blueprintTypes';
+import type { CrewRole, Facing, NodePoint, PxPoint } from './blueprintTypes';
 
 /** Where crew interacts with an item, see `ItemType.interaction`. */
 export interface InteractionSpec extends NodePoint {
@@ -31,6 +31,11 @@ export interface ItemType {
    * interaction node.
    */
   interaction?: InteractionSpec;
+  /**
+   * Role (issue #11) of a crew member standing at the interaction node. Missing = the item
+   * gives no role (bed, dining table).
+   */
+  role?: CrewRole;
 }
 
 /**
@@ -62,6 +67,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
       { x: 1, y: -1 },
     ],
     interaction: { x: 0, y: 0, facing: 'up' },
+    role: 'pilot',
   },
   'bridge-console-left': {
     frame: 'inner-bridge-console-corner-bottom-left',
@@ -69,6 +75,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
     offset: { x: -17, y: 18 },
     occupies: [{ x: -1, y: 1 }],
     interaction: { x: 0, y: 0, facing: 'down-left' },
+    role: 'operator',
   },
   'bridge-console-right': {
     frame: 'inner-bridge-console-corner-bottom-right',
@@ -76,6 +83,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
     offset: { x: 17, y: 18 },
     occupies: [{ x: 1, y: 1 }],
     interaction: { x: 0, y: 0, facing: 'down-right' },
+    role: 'operator',
   },
   'messhall-dining-left': {
     frame: 'inner-messhall-dining-left',
@@ -112,6 +120,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
       { x: 1, y: 1 },
     ],
     interaction: { x: 0, y: -1, facing: 'down' },
+    role: 'engineer',
   },
 
   // Outer items

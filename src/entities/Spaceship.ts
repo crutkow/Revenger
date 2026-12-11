@@ -7,7 +7,18 @@ import {
   type SpaceshipBlueprint,
   type SpaceshipLayout,
 } from '@/spaceship/blueprintTypes';
+import {
+  countAttributes,
+  drainEnergy,
+  fireBlocker,
+  flightBlocker,
+  regenEnergy,
+  trySpendEnergy,
+  type Blocker,
+  type CrewAttributes,
+} from '@/spaceship/attributes';
 import { facingAngle } from '@/spaceship/grid';
+import { assignStations } from '@/spaceship/navigation';
 import { buildSpaceshipLayout } from '@/spaceship/spaceshipBuilder';
 import { CrewMember } from './CrewMember';
 import type { TurnDirection } from './Ship';
@@ -29,12 +40,16 @@ export const poerFrameSize: FrameSizeLookup = (name) => {
 export class Spaceship extends Phaser.GameObjects.Container {
   shields: number = Gameplay.playerStartShields;
   readonly maxShields: number = Gameplay.playerStartShields;
+  /** Energy for shooting and thrusting (issue #11). Engineers at the engine room regenerate it. */
+  energy: number = Gameplay.playerMaxEnergy;
+  readonly maxEnergy: number = Gameplay.playerMaxEnergy;
 
   readonly layout: SpaceshipLayout;
   private readonly flames: Phaser.GameObjects.Sprite[] = [];
   private readonly doors: SlidingDoor[] = [];
   private readonly crew: CrewMember[] = [];
 
+  private attrs: CrewAttributes = { crew: 0, pilots: 0, operators: 0, engineers: 0 };
   private gridOverlay?: Phaser.GameObjects.Graphics;
   private invulnerableUntil = 0;
   private lastFiredAt = 0;
@@ -76,6 +91,8 @@ export class Spaceship extends Phaser.GameObjects.Container {
       const sprite = crewSprites.get(index);
       if (sprite) this.crew.push(new CrewMember(member.path, sprite));
     });
+    this.assignCrewToStations();
+    this.attrs = countAttributes(this.crew.map((member) => member.role));
 
     this.setSize(size.w, size.h).setScale(Gameplay.spaceshipScale);
     scene.add.existing(this);
@@ -91,11 +108,55 @@ export class Spaceship extends Phaser.GameObjects.Container {
     body.setCollideWorldBounds(false);
   }
 
-  /** Moves the crew and slides the doors. Call once per frame. */
+  /**
+   * Sends every station (an item with a role) the closest crew member (issue #11). The
+   * assignment is permanent; crew without a station keeps patrolling.
+   */
+  private assignCrewToStations(): void {
+    const stations = this.layout.items.flatMap((item) =>
+      item.role && item.interaction ? [{ role: item.role, spot: item.interaction }] : [],
+    );
+    const starts = this.layout.crew.map((member) => member.path[0] ?? { x: 0, y: 0 });
+    const spots = stations.map((station) => station.spot);
+    for (const { crew, station, route } of assignStations(this.layout.nav, starts, spots)) {
+      const target = stations[station];
+      if (!target) continue;
+      this.crew[crew]?.assign(route, {
+        role: target.role,
+        heading: facingAngle(target.spot.facing),
+      });
+    }
+  }
+
+  /** Crew count and roles (issue #11): who stands at a seat, console or the engine room now. */
+  get attributes(): CrewAttributes {
+    return this.attrs;
+  }
+
+  /** Moves the crew, slides the doors and regenerates energy. Call once per frame. */
   updateInterior(dtMs: number): void {
     for (const member of this.crew) member.update(dtMs);
     const positions = this.crew.map((member) => member.position);
     for (const door of this.doors) door.update(dtMs, positions);
+
+    this.attrs = countAttributes(this.crew.map((member) => member.role));
+    this.energy = regenEnergy(
+      this.energy,
+      this.maxEnergy,
+      this.attrs.engineers,
+      dtMs,
+      Gameplay.energyRegenPerEngineerPerSec,
+    );
+  }
+
+  /** Why thrust and steering do not work right now, or undefined when they do. */
+  get flightBlocker(): Blocker | undefined {
+    return flightBlocker(this.attrs, this.energy);
+  }
+
+  /** Why the ship cannot shoot right now, or undefined when it can. */
+  get fireBlocker(): Blocker | undefined {
+    return fireBlocker(this.attrs, this.energy, Gameplay.energyPerShot);
   }
 
   /**
@@ -167,28 +228,44 @@ export class Spaceship extends Phaser.GameObjects.Container {
     return this.angle + SPRITE_FACING_DEG;
   }
 
-  applyThrust(active: boolean): void {
-    for (const flame of this.flames) flame.setVisible(active);
-    if (!active) {
+  /**
+   * Thrust needs a pilot and drains energy while it is on (issue #11); it switches off when the
+   * energy is gone. Returns true when the thrusters run this frame.
+   */
+  applyThrust(active: boolean, dtMs = 0): boolean {
+    const thrusting = active && this.flightBlocker === undefined;
+    for (const flame of this.flames) flame.setVisible(thrusting);
+    if (!thrusting) {
       this.arcade.setAcceleration(0, 0);
-      return;
+      return false;
     }
+    this.energy = drainEnergy(this.energy, (Gameplay.energyPerSecondThrust * dtMs) / 1000);
     const rad = Phaser.Math.DegToRad(this.heading);
     this.arcade.setAcceleration(
       Math.cos(rad) * Gameplay.playerThrust,
       Math.sin(rad) * Gameplay.playerThrust,
     );
+    return true;
   }
 
+  /** Steering needs a pilot and some energy (issue #11). */
   steer(direction: TurnDirection): void {
-    this.arcade.setAngularVelocity(direction * Gameplay.playerTurnRate);
+    const turn = this.flightBlocker === undefined ? direction : 0;
+    this.arcade.setAngularVelocity(turn * Gameplay.playerTurnRate);
   }
 
-  /** Returns true when the cooldown allowed a shot this frame. */
+  /**
+   * Returns true when a shot was fired this frame: it needs an operator, the cooldown to be
+   * over and the energy for one shot (issue #11), which it spends.
+   */
   canFire(): boolean {
+    if (this.fireBlocker !== undefined) return false;
     if (this.scene.time.now - this.lastFiredAt < Gameplay.fireCooldownMs) {
       return false;
     }
+    const left = trySpendEnergy(this.energy, Gameplay.energyPerShot);
+    if (left === undefined) return false;
+    this.energy = left;
     this.lastFiredAt = this.scene.time.now;
     return true;
   }
@@ -229,6 +306,7 @@ export class Spaceship extends Phaser.GameObjects.Container {
 
   reset(x: number, y: number): void {
     this.shields = this.maxShields;
+    this.energy = this.maxEnergy;
     this.invulnerableUntil = 0;
     this.lastFiredAt = 0;
     this.setPosition(x, y).setAngle(0).setAlpha(1);

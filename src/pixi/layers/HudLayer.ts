@@ -30,6 +30,9 @@ export class HudLayer extends Container {
   private readonly fpsValue = new Text({ text: '60 FPS', style: { ...labelStyle, fontSize: 12 } });
   private readonly shieldLabel = new Text({ text: 'SHIELDS', style: labelStyle });
   private readonly shieldBar = new Graphics();
+  private readonly energyLabel = new Text({ text: 'ENERGY', style: labelStyle });
+  private readonly energyBar = new Graphics();
+  private readonly crewValue = new Text({ text: '', style: labelStyle });
   private readonly poseLabel = new Text({ text: 'POSITION', style: labelStyle });
   private readonly poseValue = new Text({
     text: 'X 0   Y 0\nHDG 000°',
@@ -52,6 +55,8 @@ export class HudLayer extends Container {
   private targetScore = 0;
   private shields = 0;
   private maxShields = 0;
+  private energy = 0;
+  private maxEnergy = 0;
   private smoothedFps = 60;
   private messageTimerMs = 0;
 
@@ -66,10 +71,39 @@ export class HudLayer extends Container {
       this.fpsValue,
       this.shieldLabel,
       this.shieldBar,
+      this.energyLabel,
+      this.energyBar,
+      this.crewValue,
       this.poseLabel,
       this.poseValue,
       this.message,
     );
+    this.setAttributes({
+      energy: 0,
+      maxEnergy: 0,
+      crew: 0,
+      pilots: 0,
+      operators: 0,
+      engineers: 0,
+    });
+  }
+
+  /** Energy bar and crew counters (issue #11). `maxEnergy` 0 hides them (menu). */
+  setAttributes(attributes: {
+    energy: number;
+    maxEnergy: number;
+    crew: number;
+    pilots: number;
+    operators: number;
+    engineers: number;
+  }): void {
+    this.energy = attributes.energy;
+    this.maxEnergy = attributes.maxEnergy;
+    const visible = attributes.maxEnergy > 0;
+    this.energyLabel.visible = visible;
+    this.crewValue.visible = visible;
+    this.crewValue.text = `CREW ${attributes.crew}   PILOTS ${attributes.pilots}   OPERATORS ${attributes.operators}   ENGINEERS ${attributes.engineers}`;
+    this.drawEnergyBar();
   }
 
   /** `x`/`y` are world coordinates (Y up); `headingDeg` is 0 = north, clockwise. */
@@ -142,6 +176,10 @@ export class HudLayer extends Container {
     this.shieldLabel.position.set(MARGIN, height - MARGIN - 34);
     this.shieldBar.position.set(MARGIN, height - MARGIN - 12);
 
+    this.energyLabel.position.set(MARGIN, height - MARGIN - 84);
+    this.energyBar.position.set(MARGIN, height - MARGIN - 62);
+    this.crewValue.position.set(MARGIN, height - MARGIN - 112);
+
     this.fpsValue.position.set(width - MARGIN - this.fpsValue.width, MARGIN);
 
     this.poseValue.position.set(width - MARGIN, height - MARGIN);
@@ -150,6 +188,19 @@ export class HudLayer extends Container {
     this.message.position.set(width / 2, height * 0.62);
 
     this.drawShieldBar();
+  }
+
+  private drawEnergyBar(): void {
+    const width = 210; // as wide as the three shield segments
+    const height = 8;
+    const ratio = this.maxEnergy > 0 ? Math.min(1, this.energy / this.maxEnergy) : 0;
+
+    this.energyBar.clear();
+    if (this.maxEnergy <= 0) return;
+    this.energyBar.rect(0, 0, width, height).fill({ color: HUD_COLOR, alpha: 0.18 });
+    this.energyBar
+      .rect(0, 0, width * ratio, height)
+      .fill({ color: ratio > 0.2 ? HUD_COLOR : DANGER_COLOR, alpha: 1 });
   }
 
   private drawShieldBar(): void {
