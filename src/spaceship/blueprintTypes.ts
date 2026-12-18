@@ -1,3 +1,5 @@
+import type { CrewActivity } from './crewState';
+
 /**
  * Spaceship blueprint (`public/assets/ships/spaceship_*.json`).
  * Build rules: GitHub issue #4. All positions are whole **cells** of 16 px,
@@ -201,6 +203,8 @@ export interface ItemLayout {
   type: string;
   /** Role of the crew member at the interaction node (issue #11). */
   role?: CrewRole;
+  /** Activity of the crew member at the interaction node (issue #12). */
+  activity?: CrewActivity;
   /** Nodes the item occupies. Not part of the nav graph. */
   occupied: NavNode[];
   /** The node where crew interacts with the item. */

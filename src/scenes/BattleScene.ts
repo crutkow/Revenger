@@ -3,6 +3,7 @@ import { AssetKeys, Depths, Gameplay, Palette, SceneKeys, TextureKeys } from '@/
 import { EventBus } from '@/core/EventBus';
 import { commitHighScore, setState } from '@/core/Registry';
 import { Bullet } from '@/entities/Bullet';
+import type { CrewMember } from '@/entities/CrewMember';
 import { Spaceship } from '@/entities/Spaceship';
 import type { Blocker } from '@/spaceship/attributes';
 import type { SpaceshipBlueprint } from '@/spaceship/blueprintTypes';
@@ -256,6 +257,16 @@ export class BattleScene extends Phaser.Scene {
 
     keyboard.on('keydown-ESC', () => this.returnToMenu());
     keyboard.on('keydown-G', () => this.player.toggleGridOverlay());
+    // Debug keys for crew states (issue #12), they act on the first fitting crew member.
+    const crewDebug: [string, (members: readonly CrewMember[]) => void][] = [
+      ['ONE', (m) => m.find((c) => c.alive && c.state !== 'on-fire')?.ignite()],
+      ['TWO', (m) => m.find((c) => c.state === 'on-fire')?.extinguish()],
+      ['THREE', (m) => m.find((c) => c.alive)?.kill()],
+      ['FOUR', (m) => m.find((c) => c.alive)?.ejectToSpace()],
+    ];
+    for (const [name, action] of crewDebug) {
+      keyboard.on(`keydown-${name}`, () => action(this.player.crewMembers));
+    }
   }
 
   private fire(): void {

@@ -1,4 +1,5 @@
 import type { CrewRole, Facing, NodePoint, PxPoint } from './blueprintTypes';
+import type { CrewActivity } from './crewState';
 
 /** Where crew interacts with an item, see `ItemType.interaction`. */
 export interface InteractionSpec extends NodePoint {
@@ -36,6 +37,11 @@ export interface ItemType {
    * gives no role (bed, dining table).
    */
   role?: CrewRole;
+  /**
+   * Activity (issue #12) of a crew member at the interaction node: `dine` restores energy,
+   * `sleep` restores focus.
+   */
+  activity?: CrewActivity;
 }
 
 /**
@@ -54,6 +60,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
       { x: -1, y: 1 },
     ],
     interaction: { x: 0, y: 0, facing: 'left' },
+    activity: 'sleep',
   },
   // Pilot's seat with the monitor in one sprite (36x50). The monitor occupies the top row of
   // nodes, the pilot sits on the middle node and faces the monitor.
@@ -95,6 +102,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
       { x: 0, y: 1 },
     ],
     interaction: { x: 1, y: 0, facing: 'left' },
+    activity: 'dine',
   },
   'messhall-dining-right': {
     frame: 'inner-messhall-dining-right',
@@ -106,6 +114,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
       { x: 0, y: 1 },
     ],
     interaction: { x: -1, y: 0, facing: 'right' },
+    activity: 'dine',
   },
   'engine-room': {
     frame: 'inner-engine-room-main',

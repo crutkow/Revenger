@@ -120,6 +120,21 @@ export const Gameplay = {
   crewEndWaitMs: 1200,
   /** Duration of one walk animation frame. */
   crewStepFrameMs: 160,
+  /** Duration of one frame while a crew member manipulates something (issue #12). */
+  crewWorkFrameMs: 400,
+  /** Duration of one frame of a crew member that floats dead in space. */
+  crewHoverFrameMs: 700,
+  /** Crew member attributes (issue #12). Energy and focus drop constantly, 0 energy = death. */
+  crewMaxEnergy: 100,
+  crewMaxFocus: 100,
+  crewEnergyDecayPerSec: 1,
+  crewFocusDecayPerSec: 0.8,
+  /** Energy regained per second while dining in the messhall. */
+  crewDineRegenPerSec: 8,
+  /** Focus regained per second while sleeping in a cabin bed. */
+  crewSleepRegenPerSec: 8,
+  /** A crew member that burns this long dies. */
+  crewBurnDeathMs: 5000,
   /**
    * A door opens when a crew member is within this distance of its centre. Crew stands on
    * nodes 16 px (1 cell) from the door node, so keep it below 16: a member waiting next to the

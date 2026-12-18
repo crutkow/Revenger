@@ -42,12 +42,14 @@
     { "name": "crew-member-idle", "x": 0, "y": 7, "w": 26, "h": 18 },
     { "name": "crew-member-walk-1", "x": 1, "y": 7, "w": 22, "h": 20 },
     { "name": "crew-member-walk-2", "x": 2, "y": 7, "w": 22, "h": 20 },
-    { "name": "crew-member-manipulate", "x": 3, "y": 7, "w": 22, "h": 20 },
-    { "name": "crew-member-dead-laying-first", "x": 4, "y": 7, "w": 26, "h": 16 },
-    { "name": "crew-member-dead-laying-second", "x": 5, "y": 7, "w": 28, "h": 18 },
-    { "name": "crew-member-dead-hovering-first", "x": 6, "y": 7, "w": 22, "h": 24 },
-    { "name": "crew-member-dead-hovering-second", "x": 7, "y": 7, "w": 26, "h": 24 },
-    { "name": "crew-member-on-fire", "x": 8, "y": 7, "w": 28, "h": 24 },
-    { "name": "crew-member-burned", "x": 9, "y": 7, "w": 22, "h": 26 }
+    { "name": "crew-member-manipulate-1", "x": 3, "y": 7, "w": 22, "h": 20 },
+    { "name": "crew-member-manipulate-2", "x": 4, "y": 7, "w": 22, "h": 20 },
+    { "name": "crew-member-sit", "x": 5, "y": 7, "w": 26, "h": 20 },
+    { "name": "crew-member-rest", "x": 6, "y": 7, "w": 28, "h": 16 },
+    { "name": "crew-member-dead", "x": 7, "y": 7, "w": 26, "h": 18 },
+    { "name": "crew-member-dead-hovering-first", "x": 8, "y": 7, "w": 22, "h": 24 },
+    { "name": "crew-member-dead-hovering-second", "x": 9, "y": 7, "w": 26, "h": 24 },
+    { "name": "crew-member-on-fire", "x": 10, "y": 7, "w": 28, "h": 24 },
+    { "name": "crew-member-burned", "x": 11, "y": 7, "w": 22, "h": 26 }
   ]
 }

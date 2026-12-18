@@ -18,6 +18,7 @@ import {
   type SpritePlacement,
 } from './blueprintTypes';
 import { CREW_FRAMES } from './crew';
+import type { CrewActivity } from './crewState';
 import { leafPose } from './doors';
 import {
   cellKey,
@@ -439,6 +440,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
   const itemNodes: {
     type: string;
     role?: CrewRole;
+    activity?: CrewActivity;
     occupied: NodePoint[];
     interaction?: NodePoint & { facing: Facing };
   }[] = [];
@@ -584,7 +586,13 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
           }
         : undefined;
       if (interaction) interactionChecks.push({ label, node: interaction });
-      itemNodes.push({ type: item.type, role: type.role, occupied, interaction });
+      itemNodes.push({
+        type: item.type,
+        role: type.role,
+        activity: type.activity,
+        occupied,
+        interaction,
+      });
     }
 
     pushSprite(type.kind === 'inner' ? inner : outer, type.kind, type.frame, cx, cy);
@@ -700,6 +708,7 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
   const items: ItemLayout[] = itemNodes.map((item) => ({
     type: item.type,
     role: item.role,
+    activity: item.activity,
     occupied: item.occupied.map(toNavNode),
     interaction: item.interaction && {
       ...toNavNode(item.interaction),

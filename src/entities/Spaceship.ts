@@ -92,7 +92,7 @@ export class Spaceship extends Phaser.GameObjects.Container {
       if (sprite) this.crew.push(new CrewMember(member.path, sprite));
     });
     this.assignCrewToStations();
-    this.attrs = countAttributes(this.crew.map((member) => member.role));
+    this.attrs = this.countCrew();
 
     this.setSize(size.w, size.h).setScale(Gameplay.spaceshipScale);
     scene.add.existing(this);
@@ -133,13 +133,23 @@ export class Spaceship extends Phaser.GameObjects.Container {
     return this.attrs;
   }
 
+  /** Crew members (issue #12), with their attributes and states. */
+  get crewMembers(): readonly CrewMember[] {
+    return this.crew;
+  }
+
+  /** Counts the living crew and their roles (dead crew has none). */
+  private countCrew(): CrewAttributes {
+    return countAttributes(this.crew.filter((member) => member.alive).map((member) => member.role));
+  }
+
   /** Moves the crew, slides the doors and regenerates energy. Call once per frame. */
   updateInterior(dtMs: number): void {
     for (const member of this.crew) member.update(dtMs);
-    const positions = this.crew.map((member) => member.position);
+    const positions = this.crew.filter((member) => member.alive).map((member) => member.position);
     for (const door of this.doors) door.update(dtMs, positions);
 
-    this.attrs = countAttributes(this.crew.map((member) => member.role));
+    this.attrs = this.countCrew();
     this.energy = regenEnergy(
       this.energy,
       this.maxEnergy,
