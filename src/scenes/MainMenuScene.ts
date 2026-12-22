@@ -85,6 +85,14 @@ export class MainMenuScene extends Phaser.Scene {
     // The Pixi HUD is hidden on the menu.
     EventBus.emit('hud:score', 0);
     EventBus.emit('hud:shields', 0, 0);
+    EventBus.emit('hud:attributes', {
+      energy: 0,
+      maxEnergy: 0,
+      crew: 0,
+      pilots: 0,
+      operators: 0,
+      engineers: 0,
+    });
     EventBus.emit('hud:clear-message');
 
     this.input.once(Phaser.Input.Events.POINTER_DOWN, () => this.startGame());
