@@ -11,7 +11,8 @@ export interface GameEventMap {
   'game:start': [];
   'game:over': [payload: { score: number; highScore: number; isNewRecord: boolean }];
   'hud:score': [score: number];
-  'hud:shields': [current: number, max: number];
+  /** Intact platform tiles of the ship and their total number (issue #14). */
+  'hud:hull': [intact: number, total: number];
   /** Energy and crew attributes of the ship (issue #11). */
   'hud:attributes': [
     attributes: {

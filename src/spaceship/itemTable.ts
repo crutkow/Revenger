@@ -1,4 +1,4 @@
-import type { CrewRole, Facing, NodePoint, PxPoint } from './blueprintTypes';
+import type { CrewRole, Facing, NodePoint, PxPoint, ThrusterKind } from './blueprintTypes';
 import type { CrewActivity } from './crewState';
 
 /** Where crew interacts with an item, see `ItemType.interaction`. */
@@ -14,8 +14,18 @@ export interface ItemType {
   kind: 'inner' | 'outer';
   /** Fixed position of the sprite centre relative to the tile centre, in pixels. */
   offset: PxPoint;
-  /** Flame sprite shown while thrusting. `offset` is relative to the item centre. */
-  flame?: { frame: string; offset: PxPoint };
+  /**
+   * Flame sprite shown while the thruster fires. `offset` is relative to the item centre. The art
+   * points down; `rotation` (radians, clockwise) and `scale` adapt it for side thrusters.
+   */
+  flame?: { frame: string; offset: PxPoint; rotation?: number; scale?: number };
+  /**
+   * Outer items only (issue #15): this item is a thruster. `forward` thrusters accelerate the ship,
+   * `maneuver-*` thrusters (on the left / right side of the ship) rotate and strafe it.
+   */
+  thruster?: ThrusterKind;
+  /** The tile with this item is vital (issue #14): when it is destroyed the ship is lost. */
+  vital?: boolean;
   /** Where bullets leave the item, relative to the item centre (nose pointing up). */
   muzzle?: PxPoint;
   /**
@@ -75,6 +85,7 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
     ],
     interaction: { x: 0, y: 0, facing: 'up' },
     role: 'pilot',
+    vital: true,
   },
   'bridge-console-left': {
     frame: 'inner-bridge-console-corner-bottom-left',
@@ -133,14 +144,38 @@ export const ITEM_TYPES: Readonly<Record<string, ItemType>> = {
   },
 
   // Outer items
-  'thruster-main': {
-    frame: 'outer-thruster-main',
+  'thruster-forward': {
+    frame: 'outer-thruster-forward',
     kind: 'outer',
     offset: { x: 0, y: 0 },
     flame: { frame: 'outer-thruster-flame', offset: { x: 0, y: 46 } },
+    thruster: 'forward',
   },
-  'thruster-left': { frame: 'outer-thruster-left', kind: 'outer', offset: { x: 0, y: 0 } },
-  'thruster-right': { frame: 'outer-thruster-right', kind: 'outer', offset: { x: 0, y: 0 } },
+  // Maneuver thrusters reuse the flame, turned to point outwards and scaled down.
+  'thruster-maneuver-left': {
+    frame: 'outer-thruster-maneuver-left',
+    kind: 'outer',
+    offset: { x: 0, y: 0 },
+    flame: {
+      frame: 'outer-thruster-flame',
+      offset: { x: -38, y: 0 },
+      rotation: Math.PI / 2,
+      scale: 0.7,
+    },
+    thruster: 'maneuver-left',
+  },
+  'thruster-maneuver-right': {
+    frame: 'outer-thruster-maneuver-right',
+    kind: 'outer',
+    offset: { x: 0, y: 0 },
+    flame: {
+      frame: 'outer-thruster-flame',
+      offset: { x: 38, y: 0 },
+      rotation: -Math.PI / 2,
+      scale: 0.7,
+    },
+    thruster: 'maneuver-right',
+  },
   turret: {
     frame: 'outer-torret',
     kind: 'outer',

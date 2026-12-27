@@ -1,10 +1,18 @@
 import Phaser from 'phaser';
-import { AssetKeys, Depths, Gameplay, Palette, SceneKeys, TextureKeys } from '@/config/constants';
+import {
+  AssetKeys,
+  CollisionCategory,
+  Depths,
+  Gameplay,
+  Palette,
+  SceneKeys,
+  TextureKeys,
+} from '@/config/constants';
 import { EventBus } from '@/core/EventBus';
 import { commitHighScore, setState } from '@/core/Registry';
-import { Bullet } from '@/entities/Bullet';
+import { BULLET_LABEL, Bullet } from '@/entities/Bullet';
 import type { CrewMember } from '@/entities/CrewMember';
-import { Spaceship } from '@/entities/Spaceship';
+import { Spaceship, TILE_LABEL } from '@/entities/Spaceship';
 import type { Blocker } from '@/spaceship/attributes';
 import type { SpaceshipBlueprint } from '@/spaceship/blueprintTypes';
 import {
@@ -21,10 +29,18 @@ import {
   worldToDisplayY,
 } from '@/utils/math';
 
-/** Asteroids are plain physics sprites — no custom class needed. */
-type Asteroid = Phaser.Physics.Arcade.Sprite;
+/** Asteroids are plain Matter sensor sprites — no custom class needed. */
+type Asteroid = Phaser.Physics.Matter.Sprite;
 
+const ASTEROID_LABEL = 'asteroid';
 const ASTEROID_TIER_KEY = 'tier';
+/** Number of bullets in the pool. */
+const MAX_BULLETS = 48;
+
+/** A collision reported by Matter, handled in the next `update` (never inside the physics step). */
+type Hit =
+  | { kind: 'bullet'; bullet: Bullet; asteroid: Asteroid }
+  | { kind: 'tile'; tile: number; asteroid: Asteroid };
 /** Initial asteroids never appear closer than this to the ship (world units). */
 const INITIAL_ASTEROID_MIN_DISTANCE = 700;
 
@@ -32,13 +48,16 @@ interface InputKeys {
   thrust: Phaser.Input.Keyboard.Key[];
   left: Phaser.Input.Keyboard.Key[];
   right: Phaser.Input.Keyboard.Key[];
+  strafeLeft: Phaser.Input.Keyboard.Key[];
+  strafeRight: Phaser.Input.Keyboard.Key[];
   fire: Phaser.Input.Keyboard.Key[];
 }
 
 export class BattleScene extends Phaser.Scene {
   private player!: Spaceship;
-  private bullets!: Phaser.Physics.Arcade.Group;
-  private asteroids!: Phaser.Physics.Arcade.Group;
+  private bullets: Bullet[] = [];
+  private asteroids = new Set<Asteroid>();
+  private pendingHits: Hit[] = [];
   private starfieldFar!: Phaser.GameObjects.TileSprite;
   private starfieldNear!: Phaser.GameObjects.TileSprite;
   private keys!: InputKeys;
@@ -69,16 +88,12 @@ export class BattleScene extends Phaser.Scene {
     this.player = new Spaceship(this, 0, 0, blueprint);
     this.player.setDepth(Depths.Player);
 
-    this.bullets = this.physics.add.group({ classType: Bullet, maxSize: 48 });
-    // No maxSize: split children must always fit. Timed spawns check the cap themselves.
-    this.asteroids = this.physics.add.group();
+    this.bullets = [];
+    // No cap here: split children must always fit. Timed spawns check the cap themselves.
+    this.asteroids = new Set();
+    this.pendingHits = [];
 
-    this.physics.add.overlap(this.bullets, this.asteroids, (bulletObj, asteroidObj) => {
-      this.handleBulletHitAsteroid(bulletObj as Bullet, asteroidObj as Asteroid);
-    });
-    this.physics.add.overlap(this.player, this.asteroids, (_playerObj, asteroidObj) => {
-      this.handlePlayerHitAsteroid(asteroidObj as Asteroid);
-    });
+    this.matter.world.on('collisionstart', this.handleCollisionStart, this);
 
     this.bindInput();
 
@@ -91,35 +106,38 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < 4; i += 1) this.spawnAsteroid(true);
 
     this.publishScore();
-    this.publishShields();
+    this.publishHull();
     this.publishAttributes();
     EventBus.emit('hud:message', 'ENGAGE', 1200);
 
     this.applyCameraView();
     this.layoutStarfield();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
-    // Runs after Arcade's own POST_UPDATE, so the ship transform is already synced.
+    // Runs after the physics world update, so the ship transform is already synced.
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.syncCamera, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
   }
 
   override update(_time: number, delta: number): void {
+    this.processHits();
     if (this.isGameOver) return;
 
     this.player.updateInterior(delta);
 
     const isDown = (keys: Phaser.Input.Keyboard.Key[]): boolean => keys.some((key) => key.isDown);
+    const axis = (positive: Phaser.Input.Keyboard.Key[], negative: Phaser.Input.Keyboard.Key[]) =>
+      ((isDown(positive) ? 1 : 0) - (isDown(negative) ? 1 : 0)) as -1 | 0 | 1;
 
-    const wantsThrust = isDown(this.keys.thrust);
-    const turn = (isDown(this.keys.right) ? 1 : 0) - (isDown(this.keys.left) ? 1 : 0);
+    const forward = isDown(this.keys.thrust);
+    const turn = axis(this.keys.right, this.keys.left);
+    const strafe = axis(this.keys.strafeRight, this.keys.strafeLeft);
     const wantsFire = isDown(this.keys.fire);
 
-    this.player.applyThrust(wantsThrust, delta);
-    this.player.steer(turn as -1 | 0 | 1);
+    this.player.fireThrusters({ forward, turn, strafe }, delta);
     if (wantsFire) this.fire();
 
     this.reportBlocker(
-      (wantsThrust || turn !== 0 ? this.player.flightBlocker : undefined) ??
+      (forward || turn !== 0 || strafe !== 0 ? this.player.flightBlocker : undefined) ??
         (wantsFire ? this.player.fireBlocker : undefined),
     );
     this.publishAttributes();
@@ -252,6 +270,8 @@ export class BattleScene extends Phaser.Scene {
       thrust: [key(KeyCodes.W), key(KeyCodes.UP)],
       left: [key(KeyCodes.A), key(KeyCodes.LEFT)],
       right: [key(KeyCodes.D), key(KeyCodes.RIGHT)],
+      strafeLeft: [key(KeyCodes.Q)],
+      strafeRight: [key(KeyCodes.E)],
       fire: [key(KeyCodes.SPACE)],
     };
 
@@ -272,12 +292,22 @@ export class BattleScene extends Phaser.Scene {
   private fire(): void {
     if (!this.player.canFire()) return;
 
-    const velocity = this.player.body?.velocity;
+    const velocity = this.player.velocity;
     for (const muzzle of this.player.getMuzzlePositions()) {
-      const bullet = this.bullets.get(0, 0) as Bullet | null;
+      const bullet = this.acquireBullet();
       if (!bullet) return;
-      bullet.fire(muzzle.x, muzzle.y, this.player.heading, velocity?.x ?? 0, velocity?.y ?? 0);
+      bullet.fire(muzzle.x, muzzle.y, this.player.heading, velocity.x, velocity.y);
     }
+  }
+
+  /** A free bullet from the pool, or undefined when all of them are flying. */
+  private acquireBullet(): Bullet | undefined {
+    const free = this.bullets.find((bullet) => !bullet.active);
+    if (free) return free;
+    if (this.bullets.length >= MAX_BULLETS) return undefined;
+    const bullet = new Bullet(this, 0, 0);
+    this.bullets.push(bullet);
+    return bullet;
   }
 
   /**
@@ -286,7 +316,7 @@ export class BattleScene extends Phaser.Scene {
    */
   private spawnAsteroid(initial = false): void {
     if (this.isGameOver) return;
-    if (this.asteroids.countActive(true) >= Gameplay.asteroidMaxCount) return;
+    if (this.asteroids.size >= Gameplay.asteroidMaxCount) return;
 
     const ring = this.spawnRadius;
     const distance = initial ? randomRange(INITIAL_ASTEROID_MIN_DISTANCE, ring) : ring;
@@ -315,29 +345,45 @@ export class BattleScene extends Phaser.Scene {
     vy: number,
   ): Asteroid {
     const info = ASTEROID_TIERS[tier];
-    const asteroid = this.asteroids.create(x, y, TextureKeys.SpaceAtlas, info.frame) as Asteroid;
+    const asteroid = this.matter.add.sprite(x, y, TextureKeys.SpaceAtlas, info.frame);
 
     asteroid
       .setDepth(Depths.Asteroids)
       .setScale(Gameplay.asteroidScale)
       .setData(ASTEROID_TIER_KEY, tier)
-      .setData('explosionScale', info.explosionScale)
-      .setAngularVelocity(randomRange(-60, 60));
-    // Body radius/offset are in source pixels; Arcade scales them with the sprite.
-    asteroid.setCircle(asteroid.width * 0.42, asteroid.width * 0.08, asteroid.height * 0.08);
-    asteroid.setVelocity(vx, vy);
+      .setData('explosionScale', info.explosionScale);
+    // A sensor reports hits without pushing anything. The radius is in world units, so it is
+    // set after the scale.
+    asteroid.setCircle(asteroid.width * 0.42 * Gameplay.asteroidScale, {
+      label: ASTEROID_LABEL,
+      isSensor: true,
+      ignoreGravity: true,
+      frictionAir: 0,
+      collisionFilter: {
+        category: CollisionCategory.Asteroid,
+        mask: CollisionCategory.Ship | CollisionCategory.Bullet,
+      },
+    });
+    // Matter velocities are per 1/60 s step.
+    asteroid.setVelocity(vx / 60, vy / 60);
+    asteroid.setAngularVelocity(Phaser.Math.DegToRad(randomRange(-60, 60)) / 60);
+    this.asteroids.add(asteroid);
     return asteroid;
+  }
+
+  private removeAsteroid(asteroid: Asteroid): void {
+    this.asteroids.delete(asteroid);
+    asteroid.destroy();
   }
 
   /** Removes asteroids that drifted too far from the ship to ever matter. */
   private despawnFarAsteroids(): void {
     const limit = this.spawnRadius * Gameplay.asteroidDespawnFactor;
     const limitSq = limit * limit;
-    for (const child of [...this.asteroids.getChildren()]) {
-      const asteroid = child as Asteroid;
+    for (const asteroid of [...this.asteroids]) {
       const dx = asteroid.x - this.player.x;
       const dy = asteroid.y - this.player.y;
-      if (dx * dx + dy * dy > limitSq) asteroid.destroy();
+      if (dx * dx + dy * dy > limitSq) this.removeAsteroid(asteroid);
     }
   }
 
@@ -349,7 +395,7 @@ export class BattleScene extends Phaser.Scene {
     const children = splitChildren(tier);
     if (children.length === 0) return;
 
-    const body = asteroid.body as Phaser.Physics.Arcade.Body;
+    const velocity = this.matter.body.getVelocity(asteroid.body as MatterJS.BodyType);
     const direction = Math.random() * Math.PI * 2;
     // Push the children apart in opposite directions so momentum is conserved.
     const childRadius = (asteroid.displayWidth / 2) * 0.5;
@@ -361,10 +407,40 @@ export class BattleScene extends Phaser.Scene {
         childTier,
         asteroid.x + dx * childRadius,
         asteroid.y + dy * childRadius,
-        body.velocity.x + dx * Gameplay.asteroidSplitSpeed,
-        body.velocity.y + dy * Gameplay.asteroidSplitSpeed,
+        velocity.x * 60 + dx * Gameplay.asteroidSplitSpeed,
+        velocity.y * 60 + dy * Gameplay.asteroidSplitSpeed,
       );
     });
+  }
+
+  /** Matter `collisionstart`: only notes who hit whom, the hits are handled in `processHits`. */
+  private handleCollisionStart(event: Phaser.Physics.Matter.Events.CollisionStartEvent): void {
+    for (const pair of event.pairs) {
+      const bodies = [pair.bodyA, pair.bodyB];
+      const asteroidBody = bodies.find((body) => body.parent.label === ASTEROID_LABEL);
+      const other = bodies.find((body) => body !== asteroidBody);
+      const asteroid = asteroidBody?.gameObject as Asteroid | undefined;
+      if (!asteroid || !other) continue;
+
+      if (other.parent.label === BULLET_LABEL) {
+        this.pendingHits.push({ kind: 'bullet', bullet: other.gameObject as Bullet, asteroid });
+      } else if (other.label.startsWith(TILE_LABEL)) {
+        // The part of the ship body that was hit tells which tile it is (issue #14).
+        const tile = Number(other.label.slice(TILE_LABEL.length));
+        // Asteroids fly through destroyed tiles.
+        if (this.player.isTileIntact(tile)) this.pendingHits.push({ kind: 'tile', tile, asteroid });
+      }
+    }
+  }
+
+  private processHits(): void {
+    const hits = this.pendingHits;
+    this.pendingHits = [];
+    for (const hit of hits) {
+      if (this.isGameOver) return;
+      if (hit.kind === 'bullet') this.handleBulletHitAsteroid(hit.bullet, hit.asteroid);
+      else this.handleAsteroidHitTile(hit.asteroid, hit.tile);
+    }
   }
 
   private handleBulletHitAsteroid(bullet: Bullet, asteroid: Asteroid): void {
@@ -373,23 +449,26 @@ export class BattleScene extends Phaser.Scene {
     bullet.deactivate();
     this.spawnExplosion(asteroid.x, asteroid.y, this.explosionScaleOf(asteroid));
     this.splitAsteroid(asteroid);
-    asteroid.destroy();
+    this.removeAsteroid(asteroid);
 
     this.score += Gameplay.scorePerAsteroid;
     this.publishScore();
   }
 
-  private handlePlayerHitAsteroid(asteroid: Asteroid): void {
-    const player = this.player;
-    if (this.isGameOver || player.isInvulnerable || !asteroid.active) return;
+  /** An asteroid hit one tile of the ship (issue #14): it is destroyed and so is the tile. */
+  private handleAsteroidHitTile(asteroid: Asteroid, tile: number): void {
+    // The tile may have been destroyed by another asteroid since the collision was queued.
+    if (!asteroid.active || !this.player.isTileIntact(tile)) return;
 
     this.spawnExplosion(asteroid.x, asteroid.y, this.explosionScaleOf(asteroid));
-    asteroid.destroy();
+    this.removeAsteroid(asteroid);
 
-    if (!player.takeDamage()) return;
-    this.publishShields();
+    const hit = this.player.hitTile(tile);
+    if (!hit.destroyed) return;
+    this.spawnExplosion(hit.x, hit.y, 1.4);
+    this.publishHull();
 
-    if (player.shields <= 0) {
+    if (this.player.isLost) {
       this.endGame();
     } else {
       EventBus.emit('hud:message', 'HULL BREACH', 900);
@@ -418,8 +497,7 @@ export class BattleScene extends Phaser.Scene {
   private endGame(): void {
     this.isGameOver = true;
     this.spawnTimer?.remove();
-    this.player.applyThrust(false);
-    this.player.steer(0);
+    this.player.fireThrusters({ forward: false, turn: 0, strafe: 0 });
     this.player.setVisible(false);
     this.spawnExplosion(this.player.x, this.player.y, 2.2);
     this.cameras.main.shake(320, 0.014);
@@ -445,9 +523,10 @@ export class BattleScene extends Phaser.Scene {
     EventBus.emit('hud:score', this.score);
   }
 
-  private publishShields(): void {
-    setState(this, 'shields', this.player.shields);
-    EventBus.emit('hud:shields', this.player.shields, this.player.maxShields);
+  private publishHull(): void {
+    const { intact, total } = this.player.hull;
+    setState(this, 'hullTiles', intact);
+    EventBus.emit('hud:hull', intact, total);
   }
 
   /** Sends energy and crew attributes (issue #11) to the HUD when they changed. */

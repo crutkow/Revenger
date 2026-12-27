@@ -59,10 +59,63 @@ describe('spaceship_01 blueprint', () => {
     }
   });
 
-  it('has two cannon muzzles and two flames', () => {
+  it('has two cannon muzzles and a flame for every thruster', () => {
     const layout = buildSpaceshipLayout(blueprint, sizeOf);
     expect(layout.muzzles).toHaveLength(2);
-    expect(layout.sprites.filter((s) => s.layer === 'flame')).toHaveLength(2);
+    const flames = layout.sprites.filter((s) => s.layer === 'flame');
+    expect(flames).toHaveLength(4);
+    expect(flames.map((f) => f.thruster?.index).sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('has one body tile per platform tile with durability 1 (issue #14)', () => {
+    const layout = buildSpaceshipLayout(blueprint, sizeOf);
+    expect(layout.tiles).toHaveLength(blueprint.platform.length);
+    expect(layout.tiles.every((t) => t.hp === 1 && t.w === 64 && t.h === 64)).toBe(true);
+    // The tiles are the platform sprites, so the first tile starts at the platform sprite.
+    const first = layout.tiles[0];
+    const platform = layout.sprites.find((s) => s.layer === 'platform');
+    expect(first && platform && first.x + first.w / 2).toBe(platform?.x);
+    expect(first && platform && first.y + first.h / 2).toBe(platform?.y);
+  });
+
+  it('marks only the tile with the pilot seat as vital', () => {
+    const layout = buildSpaceshipLayout(blueprint, sizeOf);
+    const vital = layout.tiles.filter((t) => t.vital);
+    expect(vital).toHaveLength(1);
+    const seat = blueprint.items.find((i) => i.type === 'bridge-seat-with-monitor');
+    const index = blueprint.platform.findIndex(
+      (p) => p.x === seat?.tile?.x && p.y === seat?.tile?.y,
+    );
+    expect(vital[0]?.index).toBe(index);
+  });
+
+  it('has two forward and two maneuver thrusters on their tiles (issue #15)', () => {
+    const layout = buildSpaceshipLayout(blueprint, sizeOf);
+    const kinds = layout.thrusters.map((t) => t.kind).sort();
+    expect(kinds).toEqual(['forward', 'forward', 'maneuver-left', 'maneuver-right']);
+    for (const t of layout.thrusters) {
+      const tile = layout.tiles[t.tile];
+      expect(tile, t.kind).toBeDefined();
+      if (!tile) continue;
+      expect(Math.abs(t.x - (tile.x + 32))).toBeLessThanOrEqual(32);
+      expect(Math.abs(t.y - (tile.y + 32))).toBeLessThanOrEqual(32);
+    }
+    const left = layout.thrusters.find((t) => t.kind === 'maneuver-left');
+    const right = layout.thrusters.find((t) => t.kind === 'maneuver-right');
+    expect(left && right && left.x < 0 && right.x > 0).toBe(true);
+  });
+
+  it('turns the maneuver flames outwards and makes them smaller', () => {
+    const layout = buildSpaceshipLayout(blueprint, sizeOf);
+    for (const flame of layout.sprites.filter((s) => s.layer === 'flame')) {
+      const thruster = layout.thrusters[flame.thruster?.index ?? -1];
+      if (thruster?.kind === 'forward') {
+        expect(flame.rotation).toBeUndefined();
+      } else {
+        expect(flame.scale).toBeLessThan(1);
+        expect(Math.sign(flame.rotation ?? 0)).toBe(thruster?.kind === 'maneuver-left' ? 1 : -1);
+      }
+    }
   });
 
   it('draws layers in the documented order', () => {

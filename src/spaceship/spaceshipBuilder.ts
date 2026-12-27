@@ -1,6 +1,7 @@
 import {
   CELL_PX,
   TILE_CELLS,
+  TILE_HIT_DURABILITY,
   TILE_PX,
   type CellPoint,
   type CrewLayout,
@@ -16,6 +17,8 @@ import {
   type SpaceshipLayout,
   type SpriteLayer,
   type SpritePlacement,
+  type ThrusterLayout,
+  type TileLayout,
 } from './blueprintTypes';
 import { CREW_FRAMES } from './crew';
 import type { CrewActivity } from './crewState';
@@ -341,9 +344,10 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     frame: string,
     x: number,
     y: number,
+    extra: Partial<SpritePlacement> = {},
   ): void => {
     const { w, h } = frameSize(frame);
-    list.push({ frame, x, y, w, h, layer });
+    list.push({ frame, x, y, w, h, layer, ...extra });
   };
 
   for (const [key, arms] of vertices) {
@@ -434,6 +438,10 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
   const outer: SpritePlacement[] = [];
   const flames: SpritePlacement[] = [];
   const muzzles: PxPoint[] = [];
+  /** Platform tile key -> index (issue #14), in blueprint order. */
+  const tileIndexByKey = new Map([...platformTiles.keys()].map((key, index) => [key, index]));
+  const thrustersAbs: ThrusterLayout[] = [];
+  const vitalTiles = new Set<number>();
   const itemRects: { type: string; x: number; y: number; w: number; h: number }[] = [];
   /** Occupied node key -> item type (issue #10). */
   const occupiedBy = new Map<string, string>();
@@ -596,13 +604,30 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     }
 
     pushSprite(type.kind === 'inner' ? inner : outer, type.kind, type.frame, cx, cy);
+
+    const tileIndex = tile ? tileIndexByKey.get(cellKey(tile.x, tile.y)) : undefined;
+    if (type.vital && tileIndex !== undefined) vitalTiles.add(tileIndex);
+    let thrusterIndex: number | undefined;
+    if (type.thruster) {
+      if (tileIndex === undefined) {
+        errors.push(`${label}: a thruster must be placed on a tile`);
+      } else {
+        thrusterIndex = thrustersAbs.length;
+        thrustersAbs.push({ kind: type.thruster, tile: tileIndex, x: cx, y: cy });
+      }
+    }
     if (type.flame) {
+      const extra: Partial<SpritePlacement> = {};
+      if (thrusterIndex !== undefined) extra.thruster = { index: thrusterIndex };
+      if (type.flame.rotation !== undefined) extra.rotation = type.flame.rotation;
+      if (type.flame.scale !== undefined) extra.scale = type.flame.scale;
       pushSprite(
         flames,
         'flame',
         type.flame.frame,
         cx + type.flame.offset.x,
         cy + type.flame.offset.y,
+        extra,
       );
     }
     if (type.muzzle) muzzles.push({ x: cx + type.muzzle.x, y: cy + type.muzzle.y });
@@ -716,6 +741,21 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
     },
   }));
 
+  const tileLayouts: TileLayout[] = tiles.map((t, index) => ({
+    index,
+    x: t.x * CELL_PX - pivot.x,
+    y: t.y * CELL_PX - pivot.y,
+    w: TILE_PX,
+    h: TILE_PX,
+    hp: TILE_HIT_DURABILITY,
+    vital: vitalTiles.has(index),
+  }));
+  const thrusters: ThrusterLayout[] = thrustersAbs.map((t) => ({
+    ...t,
+    x: t.x - pivot.x,
+    y: t.y - pivot.y,
+  }));
+
   const doors = doorsAbs.map((d) => ({ ...d, x: d.x - pivot.x, y: d.y - pivot.y }));
   const crew = crewAbs.map((c) => ({
     path: c.path.map((p) => ({ x: p.x - pivot.x, y: p.y - pivot.y })),
@@ -755,6 +795,8 @@ function analyzeSpaceship(bp: SpaceshipBlueprint, sizeOf: FrameSizeLookup): Anal
       doors,
       crew,
       items,
+      tiles: tileLayouts,
+      thrusters,
       nav: toNavGraph(walkGrid, pivot),
       hullCells: hullList.map((c) => ({ x: c.x * CELL_PX - pivot.x, y: c.y * CELL_PX - pivot.y })),
       size: { w: right - left, h: bottom - top },

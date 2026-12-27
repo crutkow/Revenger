@@ -33,6 +33,14 @@ export const CELL_PX = 16;
 export const TILE_CELLS = 4;
 /** Platform tile edge length in pixels. */
 export const TILE_PX = CELL_PX * TILE_CELLS;
+/** Hits a platform tile survives before it is destroyed (issue #14). */
+export const TILE_HIT_DURABILITY = 1;
+
+/**
+ * Thruster type (issue #15). `forward` thrusters accelerate the ship along its nose;
+ * `maneuver-left` / `maneuver-right` sit on that side of the ship and rotate and strafe it.
+ */
+export type ThrusterKind = 'forward' | 'maneuver-left' | 'maneuver-right';
 
 export interface CellPoint {
   x: number;
@@ -142,6 +150,35 @@ export interface SpritePlacement {
   door?: { index: number; side: -1 | 1 };
   /** Set on a crew member sprite: index into `SpaceshipLayout.crew`. */
   crew?: { index: number };
+  /** Set on a thruster flame sprite: index into `SpaceshipLayout.thrusters`. */
+  thruster?: { index: number };
+  /** Rotation in radians (clockwise) and scale of the sprite. Default 0 and 1. */
+  rotation?: number;
+  scale?: number;
+}
+
+/**
+ * Platform tile as a physical body part (issue #14): a 64x64 px square. `x`/`y` is its top-left
+ * corner in pixels relative to the pivot. Hits remove `hp`; at 0 the tile is destroyed.
+ */
+export interface TileLayout {
+  index: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hp: number;
+  /** Losing this tile destroys the ship (it holds a vital item, e.g. the pilot's seat). */
+  vital: boolean;
+}
+
+/** Thruster (issue #15) standing on a platform tile. `x`/`y` is its centre relative to the pivot. */
+export interface ThrusterLayout {
+  kind: ThrusterKind;
+  /** Index into `SpaceshipLayout.tiles`: the thruster stops working when that tile is destroyed. */
+  tile: number;
+  x: number;
+  y: number;
 }
 
 /**
@@ -224,6 +261,10 @@ export interface SpaceshipLayout {
   crew: CrewLayout[];
   /** Node data of the room (inner) items. */
   items: ItemLayout[];
+  /** Platform tiles, one per `blueprint.platform` entry in the same order (issue #14). */
+  tiles: TileLayout[];
+  /** Thrusters (issue #15). */
+  thrusters: ThrusterLayout[];
   /** Walkability graph of the node grid, without the nodes occupied by items. */
   nav: NavGraph;
   /** Top-left corner of every hull cell in pixels relative to the pivot (debug overlay). */

@@ -8,13 +8,14 @@ import { StorageKeys } from '@/config/constants';
 export interface GameState {
   score: number;
   highScore: number;
-  shields: number;
+  /** Intact platform tiles of the player ship. */
+  hullTiles: number;
 }
 
 export const DEFAULT_STATE: GameState = {
   score: 0,
   highScore: 0,
-  shields: 0,
+  hullTiles: 0,
 };
 
 function readStoredHighScore(): number {

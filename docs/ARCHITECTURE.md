@@ -27,7 +27,6 @@ flowchart TB
         end
         subgraph Entities["entities/"]
             Spaceship
-            Ship
             CrewMember
             SlidingDoor
             Bullet
@@ -48,6 +47,8 @@ flowchart TB
         navigation
         attributes
         itemTable
+        tileBody
+        thrusters
     end
 
     subgraph Atlas["atlas/"]
@@ -65,7 +66,7 @@ flowchart TB
     main --> PixiOverlay
     main --> Registry
     main -- "hud:* listeners" --> EventBus
-    EventBus -- "hud:score / shields / attributes / ship / message" --> HudLayer
+    EventBus -- "hud:score / hull / attributes / ship / message" --> HudLayer
     Battle -- emit --> EventBus
     MainMenu --> EventBus
     MainMenu --> Registry
@@ -79,18 +80,18 @@ flowchart TB
     Battle --> Bullet
     Battle --> CrewMember
     Battle --> attributes
-    Spaceship --> Ship
     Spaceship --> CrewMember
     Spaceship --> SlidingDoor
     Spaceship --> AtlasRegistry
     Spaceship --> grid
     Spaceship --> navigation
     Spaceship --> spaceshipBuilder
+    Spaceship --> tileBody & thrusters
 
     CrewMember --> crew
     SlidingDoor --> doors
     spaceshipBuilder --> crew & crewState & doors & itemTable
-    crew & doors & navigation & attributes & itemTable & crewState --> blueprintTypes
+    crew & doors & navigation & attributes & itemTable & crewState & tileBody & thrusters --> blueprintTypes
 
     HudLayer --> math
     asteroids --> constants
@@ -101,6 +102,7 @@ flowchart TB
 ## Key points
 
 - **Option A architecture:** Phaser owns the game loop and the world. Pixi is a transparent HUD/FX overlay on top. It renders once per Phaser `POST_STEP`.
-- **`EventBus`:** the only channel from gameplay to HUD (`hud:score`, `hud:shields`, `hud:attributes`, `hud:ship`, `hud:message`, `hud:clear-message`). `main.ts` wires these events to `overlay.hud`.
+- **`EventBus`:** the only channel from gameplay to HUD (`hud:score`, `hud:hull`, `hud:attributes`, `hud:ship`, `hud:message`, `hud:clear-message`). `main.ts` wires these events to `overlay.hud`.
 - **`spaceship/`:** pure, unit-tested logic with no rendering, rooted at `blueprintTypes`. `entities/` are the Phaser wrappers around it.
+- **Physics (Matter.js):** the ship is one compound body with a part per platform tile (issue #14); asteroids and bullets are sensors, so collisions only report hits (`collisionstart` is queued and handled in `update`). The part label (`tile:<index>`) tells which tile was hit. Thruster forces (issue #15) are added in `beforeupdate` because Matter clears forces after every step.
 - **`PreloadScene`:** loads the atlases through `AtlasRegistry` and builds the ship blueprint with `spaceshipBuilder` before `MainMenu` and `Battle` run.

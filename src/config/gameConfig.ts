@@ -17,8 +17,8 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     height: DESIGN_HEIGHT,
   },
   physics: {
-    default: 'arcade',
-    arcade: {
+    default: 'matter',
+    matter: {
       gravity: { x: 0, y: 0 }, // top-down space: no gravity
       debug: import.meta.env.DEV && import.meta.env['VITE_PHYSICS_DEBUG'] === 'true',
     },

@@ -21,7 +21,7 @@ npm run dev      # http://localhost:5173
 
 ## Controls
 
-`W` / `↑` thrust · `A` `D` / `←` `→` rotate · `Space` fire · `G` show/hide the ship grids · `Esc` back to menu
+`W` / `↑` forward thrusters · `A` `D` / `←` `→` rotate · `Q` `E` strafe · `Space` fire · `G` show/hide the ship grids · `Esc` back to menu
 
 ## Gameplay rules
 
@@ -68,7 +68,7 @@ src/
 ├─ main.ts               # boots Phaser + Pixi, wires the EventBus
 ├─ config/
 │  ├─ constants.ts       # scene/texture keys, depths, palette, tuning values
-│  └─ gameConfig.ts      # Phaser.Types.Core.GameConfig (arcade physics, no gravity)
+│  └─ gameConfig.ts      # Phaser.Types.Core.GameConfig (matter physics, no gravity)
 ├─ core/
 │  ├─ EventBus.ts        # typed cross-engine messaging
 │  └─ Registry.ts        # typed global state + localStorage high score
@@ -78,12 +78,11 @@ src/
 │  ├─ MainMenuScene.ts   # title screen
 │  └─ BattleScene.ts     # gameplay: world, pinned camera, bullets, asteroids, scoring
 ├─ entities/
-│  ├─ Spaceship.ts       # player: blueprint-built container, inertia, steering, shields
-│  ├─ Ship.ts            # legacy single-sprite ship (only TurnDirection is used)
-│  └─ Bullet.ts          # pooled Arcade.Image projectile
+│  ├─ Spaceship.ts       # player: blueprint-built container + Matter compound body (tiles), thrusters
+│  └─ Bullet.ts          # pooled Matter sensor sprite
 ├─ pixi/
 │  ├─ PixiOverlay.ts     # Pixi Application lifecycle + resize sync
-│  └─ layers/HudLayer.ts # score, shields, FPS, ship position/heading, messages
+│  └─ layers/HudLayer.ts # score, hull tiles, FPS, ship position/heading, messages
 └─ utils/
    ├─ math.ts            # engine-agnostic helpers (unit tested)
    └─ asteroids.ts       # asteroid split rules (unit tested)
@@ -126,11 +125,30 @@ The sprite (plus 2 px wall clearance) must stay inside the hull and may not touc
 other items. Press `G` in battle to draw both grids (blue = hull cells, orange = nodes and links,
 red = door nodes).
 
+### Tile body and thrusters
+
+The ship is one Matter compound body with a 64x64 px part per platform tile
+(`SpaceshipLayout.tiles`, logic in `src/spaceship/tileBody.ts`). An asteroid hits one specific
+tile; a tile has durability 1, so it is destroyed by the first hit: it stops colliding, its
+sprites turn dark red and the thruster on it stops working. Losing the tile with the pilot's
+seat (`vital`) destroys the ship. There are no shields; the HUD shows one segment per tile.
+
+Every working thruster that fires adds force to the ship (`src/spaceship/thrusters.ts`):
+
+| Item type                                            | Kind          | Controls        | Effect                                                |
+| ---------------------------------------------------- | ------------- | --------------- | ----------------------------------------------------- |
+| `thruster-forward`                                   | forward       | `W` `↑`         | accelerates along the nose, up to the maximum speed   |
+| `thruster-maneuver-left` / `thruster-maneuver-right` | maneuver side | `A` `D` `Q` `E` | rotate and strafe, strafe only up to 30% of max speed |
+
+The right maneuver thruster pushes the ship left (`Q`) and swings the nose to the right (`D`),
+the left one the other way round. Thrust needs a pilot and energy, and every firing thruster
+drains energy. Force is proportional to the number of working thrusters.
+
 ### Notes
 
 - **Assets.** Sprites come from the atlases in `public/assets/ships/`; see
   `public/assets/README.md`.
-- **Physics:** Arcade (simple AABB/circle, top-down, zero gravity). Set
+- **Physics:** Matter.js (top-down, zero gravity). Set
   `VITE_PHYSICS_DEBUG=true` in a `.env.local` file to draw physics bodies in dev.
 - **Path alias:** `@/*` → `src/*` (configured in both `tsconfig.json` and
   `vite.config.ts`).

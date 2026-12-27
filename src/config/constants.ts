@@ -71,11 +71,28 @@ export const Palette = {
   Danger: 0xff5470,
 } as const;
 
+/** Matter collision categories (bit masks). Only asteroids collide with ship and bullets. */
+export const CollisionCategory = {
+  Ship: 0b001,
+  Asteroid: 0b010,
+  Bullet: 0b100,
+} as const;
+
 export const Gameplay = {
   playerMaxSpeed: 340,
-  playerThrust: 420,
-  playerTurnRate: 220, // degrees / second
-  playerDrag: 0.55,
+  playerTurnRate: 220, // maximum rotation speed, degrees / second
+  /** Matter air friction of the ship (per 1/60 s step): it slows down on its own. */
+  playerFrictionAir: 0.01,
+  /** Acceleration of one working forward thruster (issue #15), px / s^2. */
+  forwardThrusterAccel: 210,
+  /** Sideways acceleration of one maneuver thruster, px / s^2. */
+  strafeThrusterAccel: 150,
+  /** Angular acceleration of one maneuver thruster, degrees / s^2. */
+  turnThrusterAccel: 700,
+  /** Maneuver thrusters only strafe up to this fraction of `playerMaxSpeed`. */
+  maxStrafeSpeedFactor: 0.3,
+  /** Rotation damping per 1/60 s step while no turn thruster fires (0 = stops at once). */
+  angularDamping: 0.88,
   /** Display scale of the blueprint-built spaceship (1 = atlas pixels; issue #6: no downscale). */
   spaceshipScale: 1,
   /**
@@ -87,16 +104,14 @@ export const Gameplay = {
   viewHeight: 1440,
   /** Where the ship sits vertically on screen (0 = top, 0.5 = centre, 1 = bottom). */
   shipScreenY: 0.6,
-  playerStartShields: 3,
   /** Energy stored on the ship (issue #11). Used by shooting and thrusting. */
   playerMaxEnergy: 100,
   /** Energy one shot costs. */
   energyPerShot: 5,
-  /** Energy the thrust drains per second while it is on. */
-  energyPerSecondThrust: 15,
+  /** Energy every firing thruster drains per second (issue #15). */
+  energyPerThrusterPerSec: 7.5,
   /** Energy regained per second for every engineer at the engine room. */
   energyRegenPerEngineerPerSec: 12,
-  playerInvulnerableMs: 1500,
   bulletSpeed: 620,
   bulletLifespanMs: 1100,
   fireCooldownMs: 180,

@@ -4,6 +4,8 @@ import { damp } from '@/utils/math';
 const HUD_COLOR = 0x6ef2ff;
 const DANGER_COLOR = 0xff5470;
 const MARGIN = 24;
+/** Width of the hull and energy bars. */
+const HULL_BAR_WIDTH = 210;
 
 const labelStyle: TextStyleOptions = {
   fontFamily: 'Segoe UI, system-ui, sans-serif',
@@ -28,8 +30,8 @@ export class HudLayer extends Container {
   private readonly scoreLabel = new Text({ text: 'SCORE', style: labelStyle });
   private readonly scoreValue = new Text({ text: '0', style: valueStyle });
   private readonly fpsValue = new Text({ text: '60 FPS', style: { ...labelStyle, fontSize: 12 } });
-  private readonly shieldLabel = new Text({ text: 'SHIELDS', style: labelStyle });
-  private readonly shieldBar = new Graphics();
+  private readonly hullLabel = new Text({ text: 'HULL', style: labelStyle });
+  private readonly hullBar = new Graphics();
   private readonly energyLabel = new Text({ text: 'ENERGY', style: labelStyle });
   private readonly energyBar = new Graphics();
   private readonly crewValue = new Text({ text: '', style: labelStyle });
@@ -53,8 +55,8 @@ export class HudLayer extends Container {
 
   private displayedScore = 0;
   private targetScore = 0;
-  private shields = 0;
-  private maxShields = 0;
+  private hullIntact = 0;
+  private hullTotal = 0;
   private energy = 0;
   private maxEnergy = 0;
   private smoothedFps = 60;
@@ -63,14 +65,15 @@ export class HudLayer extends Container {
   constructor() {
     super();
     this.message.anchor.set(0.5);
+    this.hullLabel.visible = false;
     this.poseLabel.anchor.set(1, 1);
     this.poseValue.anchor.set(1, 1);
     this.addChild(
       this.scoreLabel,
       this.scoreValue,
       this.fpsValue,
-      this.shieldLabel,
-      this.shieldBar,
+      this.hullLabel,
+      this.hullBar,
       this.energyLabel,
       this.energyBar,
       this.crewValue,
@@ -121,10 +124,12 @@ export class HudLayer extends Container {
     this.targetScore = score;
   }
 
-  setShields(current: number, max: number): void {
-    this.shields = current;
-    this.maxShields = max;
-    this.drawShieldBar();
+  /** One bar segment per platform tile of the ship (issue #14). `total` 0 hides the bar. */
+  setHull(intact: number, total: number): void {
+    this.hullIntact = intact;
+    this.hullTotal = total;
+    this.hullLabel.visible = total > 0;
+    this.drawHullBar();
   }
 
   setMessage(text: string, durationMs = 0): void {
@@ -173,8 +178,8 @@ export class HudLayer extends Container {
     this.scoreLabel.position.set(MARGIN, MARGIN);
     this.scoreValue.position.set(MARGIN, MARGIN + 18);
 
-    this.shieldLabel.position.set(MARGIN, height - MARGIN - 34);
-    this.shieldBar.position.set(MARGIN, height - MARGIN - 12);
+    this.hullLabel.position.set(MARGIN, height - MARGIN - 34);
+    this.hullBar.position.set(MARGIN, height - MARGIN - 12);
 
     this.energyLabel.position.set(MARGIN, height - MARGIN - 84);
     this.energyBar.position.set(MARGIN, height - MARGIN - 62);
@@ -187,11 +192,11 @@ export class HudLayer extends Container {
 
     this.message.position.set(width / 2, height * 0.62);
 
-    this.drawShieldBar();
+    this.drawHullBar();
   }
 
   private drawEnergyBar(): void {
-    const width = 210; // as wide as the three shield segments
+    const width = HULL_BAR_WIDTH;
     const height = 8;
     const ratio = this.maxEnergy > 0 ? Math.min(1, this.energy / this.maxEnergy) : 0;
 
@@ -203,22 +208,23 @@ export class HudLayer extends Container {
       .fill({ color: ratio > 0.2 ? HUD_COLOR : DANGER_COLOR, alpha: 1 });
   }
 
-  private drawShieldBar(): void {
-    const segmentWidth = 34;
+  private drawHullBar(): void {
     const segmentHeight = 8;
-    const gap = 6;
+    const gap = 3;
+    const total = this.hullTotal;
+    const segmentWidth = total > 0 ? (HULL_BAR_WIDTH - gap * (total - 1)) / total : 0;
 
-    this.shieldBar.clear();
-    for (let i = 0; i < this.maxShields; i += 1) {
-      const filled = i < this.shields;
-      this.shieldBar
+    this.hullBar.clear();
+    for (let i = 0; i < total; i += 1) {
+      const intact = i < this.hullIntact;
+      this.hullBar
         .rect(i * (segmentWidth + gap), 0, segmentWidth, segmentHeight)
-        .fill({ color: filled ? HUD_COLOR : DANGER_COLOR, alpha: filled ? 1 : 0.18 });
+        .fill({ color: intact ? HUD_COLOR : DANGER_COLOR, alpha: intact ? 1 : 0.18 });
     }
 
     // Keep the bar pinned to the bottom-left after layout changes.
     if (this.viewWidth > 0 && this.viewHeight > 0) {
-      this.shieldBar.position.set(MARGIN, this.viewHeight - MARGIN - 12);
+      this.hullBar.position.set(MARGIN, this.viewHeight - MARGIN - 12);
     }
   }
 }

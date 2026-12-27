@@ -8,7 +8,7 @@ import '@/styles/main.css';
 /**
  * Entry point — Option A architecture:
  *
- *   Phaser  -> gameplay world, arcade physics, input, scenes  (base canvas)
+ *   Phaser  -> gameplay world, matter physics, input, scenes  (base canvas)
  *   Pixi    -> HUD / FX overlay                               (transparent canvas on top)
  *   EventBus-> the only channel between them
  *
@@ -38,7 +38,7 @@ async function bootstrap(): Promise<void> {
 
   // --- Gameplay -> HUD wiring ---------------------------------------------
   EventBus.on('hud:score', (score) => overlay.hud.setScore(score));
-  EventBus.on('hud:shields', (current, max) => overlay.hud.setShields(current, max));
+  EventBus.on('hud:hull', (intact, total) => overlay.hud.setHull(intact, total));
   EventBus.on('hud:attributes', (attributes) => overlay.hud.setAttributes(attributes));
   EventBus.on('hud:ship', (x, y, headingDeg) => overlay.hud.setShipPose(x, y, headingDeg));
   EventBus.on('hud:message', (text, durationMs) => overlay.hud.setMessage(text, durationMs));

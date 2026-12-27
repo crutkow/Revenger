@@ -61,7 +61,7 @@ export class MainMenuScene extends Phaser.Scene {
       .text(
         width / 2,
         height * 0.74,
-        'W / ↑ thrust    A D / ← → rotate    SPACE fire    ESC menu',
+        'W / ↑ thrust    A D / ← → rotate    Q E strafe    SPACE fire    ESC menu',
         {
           fontFamily: 'Segoe UI, system-ui, sans-serif',
           fontSize: '14px',
@@ -84,7 +84,7 @@ export class MainMenuScene extends Phaser.Scene {
 
     // The Pixi HUD is hidden on the menu.
     EventBus.emit('hud:score', 0);
-    EventBus.emit('hud:shields', 0, 0);
+    EventBus.emit('hud:hull', 0, 0);
     EventBus.emit('hud:attributes', {
       energy: 0,
       maxEnergy: 0,
